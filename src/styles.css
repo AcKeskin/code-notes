@@ -439,3 +439,15 @@
 	min-height: 20px;
 	margin: 4px 0 8px;
 }
+.code-notes-impact-row {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.code-notes-impact-dir {
+	color: var(--text-muted);
+	white-space: normal;
+}
+.code-notes-impact-row .code-notes-impact-dir {
+	white-space: nowrap;
+}

@@ -41,10 +41,17 @@ function renderImpact(el: HTMLElement, plugin: CodeNotes, repo: string, path: st
 	});
 	const list = box.createDiv({ cls: "code-notes-impact-list" });
 	for (const f of impact.files.slice(0, IMPACT_SHOWN)) {
-		list.createDiv({ text: `${"·".repeat(f.depth)} ${f.path}` });
+		const row = list.createDiv({ cls: "code-notes-impact-row" });
+		const slash = f.path.lastIndexOf("/");
+		row.createSpan({ text: f.path.slice(slash + 1) });
+		row.createSpan({ cls: "code-notes-impact-dir", text: ` ${f.depth === 1 ? "direct" : `${f.depth} steps`} · ${f.path.slice(0, slash + 1)}` });
+		row.setAttribute("title", f.path);
 	}
 	if (impact.files.length > IMPACT_SHOWN) list.createDiv({ cls: "code-notes-empty", text: `${impact.files.length - IMPACT_SHOWN} more` });
-	if (impact.tests.length) list.createDiv({ cls: "code-notes-card-label", text: `Tests: ${impact.tests.slice(0, 6).join(", ")}${impact.tests.length > 6 ? " …" : ""}` });
+	if (impact.tests.length) {
+		const names = impact.tests.map((t) => t.slice(t.lastIndexOf("/") + 1));
+		list.createDiv({ cls: "code-notes-impact-dir", text: `Tests: ${names.slice(0, 6).join(", ")}${names.length > 6 ? " …" : ""}` });
+	}
 	const stale = [...new Set(impact.files.flatMap((f) => plugin.index.notesFor(repo, f.path)))].sort();
 	if (stale.length) {
 		list.createDiv({ cls: "code-notes-card-label", text: "Notes that may go stale:" });
