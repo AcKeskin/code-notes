@@ -1,4 +1,5 @@
 import { type Codemap, symbolLabel } from "./codemap";
+import { formatCodeLink } from "./link";
 
 export interface Completion {
 	/** Text that replaces the query. */
@@ -55,3 +56,24 @@ function rank(path: string, q: string): number {
 	if (lower.startsWith(q)) return 1;
 	return 2;
 }
+
+export interface Item {
+	link: string;
+	text: string;
+}
+
+/** All files and symbols of the loaded codemaps, as link targets. */
+export function linkItems(maps: ReadonlyMap<string, Codemap>): Item[] {
+	const items: Item[] = [];
+	for (const [repo, map] of maps) {
+		for (const [path, file] of Object.entries(map.files)) {
+			items.push({ link: formatCodeLink({ repo, path }), text: `${repo}/${path}` });
+			for (const s of file.symbols ?? []) {
+				const label = symbolLabel(s);
+				items.push({ link: formatCodeLink({ repo, path, anchor: label }), text: `${repo}/${path} › ${label}` });
+			}
+		}
+	}
+	return items;
+}
+

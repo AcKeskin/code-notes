@@ -5,6 +5,8 @@ import { brokenLinks, linkState } from "./check";
 import { createChip, type Host, hideCard, updateAllChips } from "./chip";
 import { resolve } from "./codemap";
 import { DEFAULTS, editorLink, type Settings } from "./config";
+import { linkItems } from "./complete";
+import { InsertModal } from "./insertModal";
 import { type CodeLink, findCodeLinks, formatCodeLink, parseCodeLink } from "./link";
 import { LinkIndex } from "./linkIndex";
 import { livePreview } from "./livePreview";
@@ -51,6 +53,17 @@ export default class CodeNotes extends Plugin {
 
 		this.addRibbonIcon("file-code-2", "Open code notes panel", () => void this.openPanel());
 		this.addCommand({ id: "open-panel", name: "Open code panel", callback: () => void this.openPanel() });
+		this.addCommand({
+			id: "insert-link",
+			name: "Insert code link",
+			editorCallback: (editor) => {
+				if (!this.store.maps.size) {
+					new Notice("No codemaps loaded. Add a repo in Code Notes settings.");
+					return;
+				}
+				new InsertModal(this.app, editor, linkItems(this.store.maps)).open();
+			},
+		});
 		this.addCommand({ id: "broken-links", name: "List broken code links", callback: () => this.showBroken() });
 		this.addCommand({
 			id: "reload",

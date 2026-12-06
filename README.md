@@ -25,7 +25,7 @@ See `code:canvas-deck/src/main.ts#42` for the line.
 
 - `#Name` is a function, class or other symbol. `#Class.method` is a method. `#42` is a line.
 - A `code:: canvas-deck/src/deck.ts` field line also counts (handy in Interactive Notes cards). It isn't shown as a chip.
-- Type `` `code: `` and pick the repo, file and symbol from the suggestions.
+- Type `` `code: `` and pick the repo, file and symbol from the suggestions, or run **Insert code link** (fuzzy search over every file and symbol).
 
 Links show as chips. **Hover** for what the file does, its symbol, what uses it, what it uses, its tests, last change and how many notes link to it. **Click** to open the file in your editor at that line (VS Code by default; change the editor link in settings).
 

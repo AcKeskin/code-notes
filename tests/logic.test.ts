@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { brokenLinks, linkState } from "../src/check";
 import { cardRows } from "../src/card";
 import { type Codemap, resolve } from "../src/codemap";
-import { complete } from "../src/complete";
+import { complete, linkItems } from "../src/complete";
 import { editorLink } from "../src/config";
 import { findCodeLinks, formatCodeLink, parseCodeLink } from "../src/link";
 import { LinkIndex } from "../src/linkIndex";
@@ -133,5 +133,13 @@ describe("card and editor link", () => {
 	});
 	it("fills the editor template with forward slashes", () => {
 		expect(editorLink("vscode://file/{path}:{line}", "D:\\repo\\src\\a.ts", 12)).toBe("vscode://file/D:/repo/src/a.ts:12");
+	});
+});
+
+describe("linkItems", () => {
+	it("lists files and symbols", () => {
+		const links = linkItems(maps).map((i) => i.link);
+		expect(links).toContain("code:deck/src/deck.ts");
+		expect(links).toContain("code:deck/src/deck.ts#Deck.render");
 	});
 });
