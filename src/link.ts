@@ -33,12 +33,19 @@ export function linkKey(repo: string, path: string): string {
 const INLINE = /`(code:[^`\s]+)`/g;
 const FIELD = /^\s*(?:[-*+]\s+)?code::\s*(\S+)\s*$/;
 const FENCE = /^\s*(```|~~~)/;
+export const GEN_START = "%% codemap:start %%";
+export const GEN_END = "%% codemap:end %%";
 
-/** Code links in a note: inline `code:...` and `code:: ...` field lines. Skips fenced blocks. */
+/** Code links in a note: inline `code:...` and `code:: ...` field lines. Skips fenced blocks and generated module-note parts. */
 export function findCodeLinks(markdown: string): CodeLink[] {
 	const out: CodeLink[] = [];
 	let fence: string | null = null;
+	let generated = false;
 	markdown.split("\n").forEach((line, i) => {
+		const t = line.trim();
+		if (t === GEN_START) generated = true;
+		if (t === GEN_END) generated = false;
+		if (generated) return;
 		const f = FENCE.exec(line);
 		if (f) {
 			if (fence === null) fence = f[1];

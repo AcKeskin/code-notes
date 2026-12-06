@@ -94,5 +94,15 @@ export class SettingsTab extends PluginSettingTab {
 						save();
 					}),
 			);
+
+		new Setting(containerEl)
+			.setName("Keep module notes up to date")
+			.setDesc("Rewrite the generated part of module notes (<folder>/<repo>/modules/) whenever a codemap changes. Your own text outside the block stays.")
+			.addToggle((t) =>
+				t.setValue(s.autoModuleNotes).onChange((v) => {
+					s.autoModuleNotes = v;
+					save();
+				}),
+			);
 	}
 }

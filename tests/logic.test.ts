@@ -4,7 +4,9 @@ import { cardRows } from "../src/card";
 import { type Codemap, resolve } from "../src/codemap";
 import { complete, linkItems } from "../src/complete";
 import { editorLink } from "../src/config";
-import { findCodeLinks, formatCodeLink, parseCodeLink } from "../src/link";
+import { findCodeLinks, formatCodeLink, GEN_END, GEN_START, parseCodeLink } from "../src/link";
+import { mergeGenerated, moduleNoteName, renderAll } from "../src/moduleNotes";
+import { isBackEdge, layers, levelGraph } from "../src/graph";
 import { LinkIndex } from "../src/linkIndex";
 import { buildTree, folderNoteCount } from "../src/tree";
 
@@ -141,5 +143,72 @@ describe("linkItems", () => {
 		const links = linkItems(maps).map((i) => i.link);
 		expect(links).toContain("code:deck/src/deck.ts");
 		expect(links).toContain("code:deck/src/deck.ts#Deck.render");
+	});
+});
+
+describe("module notes", () => {
+	const mm: Codemap = {
+		updated: "2026-12-06",
+		entryPoints: [{ rel: "src/main.ts", role: "main" }],
+		modules: { "src/": { manifest: "src/package.json", dependsOn: { "lib/": 3 } }, "lib/": { dependsOn: {} }, "./": {} },
+		files: {
+			"src/main.ts": { module: "src/", purpose: "Entry", imports: ["lib/a.ts"] },
+			"src/b.ts": { module: "src/", importedBy: ["src/main.ts"] },
+			"lib/a.ts": { module: "lib/", importedBy: ["src/main.ts"] },
+		},
+	};
+	it("names notes from modules", () => {
+		expect(moduleNoteName("src/core/")).toBe("src-core");
+		expect(moduleNoteName("./")).toBe("root");
+	});
+	it("renders links, files and notes", () => {
+		const all = renderAll("r", mm, (p) => (p === "src/b.ts" ? ["mine.md"] : []), (m) => `M/${moduleNoteName(m)}`);
+		expect([...all.keys()]).toEqual(["lib", "src"]);
+		const src = all.get("src")!.block;
+		expect(src).toContain("**Depends on:** [[M/lib|lib/]] (3)");
+		expect(src).toContain("- `code:r/src/main.ts` (main)");
+		expect(src.indexOf("src/b.ts")).toBeLessThan(src.indexOf("`code:r/src/main.ts` Entry"));
+		expect(src).toContain("- [[mine]]");
+		expect(all.get("lib")!.block).toContain("**Used by:** [[M/src|src/]] (3)");
+		expect(findCodeLinks(src)).toEqual([]);
+	});
+	it("keeps text outside the block", () => {
+		const block = `${GEN_START}\nnew\n${GEN_END}`;
+		expect(mergeGenerated(null, "T", block)).toBe(`# T\n\n${block}\n`);
+		const old = `# T\n\nmine above\n\n${GEN_START}\nold\n${GEN_END}\n\nmine below\n`;
+		expect(mergeGenerated(old, "T", block)).toBe(`# T\n\nmine above\n\n${block}\n\nmine below\n`);
+		expect(mergeGenerated("just mine", "T", block)).toBe(`just mine\n\n${block}\n`);
+	});
+});
+
+describe("map graph", () => {
+	const g: Codemap = {
+		files: {
+			"src/main.ts": { imports: ["src/ui/view.ts", "lib/a.ts"] },
+			"src/ui/view.ts": { imports: ["lib/a.ts", "src/main.ts"] },
+			"lib/a.ts": {},
+			"README.md": {},
+		},
+	};
+	it("groups one level and sums imports", () => {
+		const top = levelGraph(g, "");
+		expect(top.nodes.map((n) => n.id)).toEqual(["lib", "src", "README.md"]);
+		expect(top.edges).toEqual([{ from: "src", to: "lib", weight: 2 }]);
+		const src = levelGraph(g, "src");
+		expect(src.nodes.map((n) => n.id).sort()).toEqual(["src/main.ts", "src/ui"]);
+		expect(src.edges.length).toBe(2);
+	});
+	it("caps nodes but keeps the selected one", () => {
+		const capped = levelGraph(g, "", 1, "README.md");
+		expect(capped.nodes.map((n) => n.id)).toEqual(["README.md"]);
+		expect(capped.hidden).toBe(2);
+	});
+	it("layers importers above what they import, cycles included", () => {
+		const top = levelGraph(g, "");
+		expect(layers(top.nodes, top.edges)).toEqual([["src", "README.md"], ["lib"]]);
+		const src = levelGraph(g, "src");
+		const rows = layers(src.nodes, src.edges);
+		expect(rows.flat().sort()).toEqual(["src/main.ts", "src/ui"]);
+		expect(src.edges.filter((e) => isBackEdge(rows, e)).length).toBe(1);
 	});
 });

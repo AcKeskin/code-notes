@@ -1,5 +1,5 @@
 import { ItemView, type WorkspaceLeaf } from "obsidian";
-import { cardRows } from "./card";
+import { renderFileDetail } from "./fileDetail";
 import type CodeNotes from "./main";
 import { buildTree, type Folder, folderNoteCount } from "./tree";
 
@@ -142,7 +142,7 @@ export class CodePanel extends ItemView {
 		const n = counts.get(path);
 		if (n) row.createSpan({ cls: "code-notes-badge", text: String(n) });
 		const detail = wrap.createDiv({ cls: "code-notes-detail" });
-		if (this.selected === path) this.fileDetail(detail, path);
+		if (this.selected === path) renderFileDetail(detail, this.plugin, this.repo, path);
 		row.addEventListener("click", () => {
 			const wasOpen = this.selected === path;
 			this.contentEl.querySelectorAll(".code-notes-file-row.is-selected").forEach((el) => el.removeClass("is-selected"));
@@ -150,33 +150,8 @@ export class CodePanel extends ItemView {
 			this.selected = wasOpen ? null : path;
 			if (!wasOpen) {
 				row.addClass("is-selected");
-				this.fileDetail(detail, path);
+				renderFileDetail(detail, this.plugin, this.repo, path);
 			}
 		});
-	}
-
-	private fileDetail(el: HTMLElement, path: string): void {
-		const file = this.plugin.store.maps.get(this.repo)?.files[path];
-		if (!file) return;
-		const notes = this.plugin.index.notesFor(this.repo, path);
-		for (const row of cardRows(file, undefined, 0)) {
-			const r = el.createDiv({ cls: "code-notes-card-row" });
-			r.createSpan({ cls: "code-notes-card-label", text: row.label });
-			r.createSpan({ text: row.text });
-		}
-		const list = el.createDiv({ cls: "code-notes-notes" });
-		if (!notes.length) list.createDiv({ cls: "code-notes-empty", text: "No notes link here yet." });
-		for (const note of notes) {
-			const a = list.createEl("a", { cls: "code-notes-note", text: note.replace(/\.md$/, "") });
-			a.addEventListener("click", (e) => {
-				e.preventDefault();
-				void this.app.workspace.openLinkText(note, "", e.ctrlKey || e.metaKey);
-			});
-		}
-		const actions = el.createDiv({ cls: "code-notes-actions" });
-		const openBtn = actions.createEl("button", { text: "Open in editor" });
-		openBtn.addEventListener("click", () => this.plugin.open({ repo: this.repo, path }));
-		const newBtn = actions.createEl("button", { text: "New note" });
-		newBtn.addEventListener("click", () => void this.plugin.newNoteFor(this.repo, path));
 	}
 }

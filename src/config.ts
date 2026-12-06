@@ -6,12 +6,15 @@ export interface Settings {
 	editorUrl: string;
 	/** Where "New note for this file" puts notes. */
 	notesFolder: string;
+	/** Rewrite module notes whenever a codemap changes. */
+	autoModuleNotes: boolean;
 }
 
 export const DEFAULTS: Settings = {
 	repos: [],
 	editorUrl: "vscode://file/{path}:{line}",
 	notesFolder: "Code notes",
+	autoModuleNotes: false,
 };
 
 export function editorLink(template: string, absPath: string, line: number | undefined): string {

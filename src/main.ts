@@ -9,6 +9,8 @@ import { linkItems } from "./complete";
 import { InsertModal } from "./insertModal";
 import { type CodeLink, findCodeLinks, formatCodeLink, parseCodeLink } from "./link";
 import { LinkIndex } from "./linkIndex";
+import { MAP_TYPE, MapView } from "./mapView";
+import { mergeGenerated, moduleNoteName, renderAll } from "./moduleNotes";
 import { livePreview } from "./livePreview";
 import { CodePanel, PANEL_TYPE } from "./panel";
 import { SettingsTab } from "./settings";
@@ -38,6 +40,7 @@ export default class CodeNotes extends Plugin {
 		this.settings = { ...DEFAULTS, ...saved, repos: saved?.repos ?? [] };
 		this.addSettingTab(new SettingsTab(this.app, this));
 		this.registerView(PANEL_TYPE, (leaf) => new CodePanel(leaf, this));
+		this.registerView(MAP_TYPE, (leaf) => new MapView(leaf, this));
 
 		this.registerMarkdownPostProcessor((el) => {
 			el.querySelectorAll("code").forEach((code) => {
@@ -52,7 +55,9 @@ export default class CodeNotes extends Plugin {
 		this.registerEditorSuggest(new CodeSuggest(this.app, () => this.store.maps));
 
 		this.addRibbonIcon("file-code-2", "Open code notes panel", () => void this.openPanel());
+		this.addRibbonIcon("network", "Open code map", () => void this.openMap());
 		this.addCommand({ id: "open-panel", name: "Open code panel", callback: () => void this.openPanel() });
+		this.addCommand({ id: "open-map", name: "Open code map", callback: () => void this.openMap() });
 		this.addCommand({
 			id: "insert-link",
 			name: "Insert code link",
@@ -63,6 +68,11 @@ export default class CodeNotes extends Plugin {
 				}
 				new InsertModal(this.app, editor, linkItems(this.store.maps)).open();
 			},
+		});
+		this.addCommand({
+			id: "update-module-notes",
+			name: "Update module notes",
+			callback: () => void this.updateModuleNotes(true),
 		});
 		this.addCommand({ id: "broken-links", name: "List broken code links", callback: () => this.showBroken() });
 		this.addCommand({
@@ -117,12 +127,26 @@ export default class CodeNotes extends Plugin {
 	}
 
 	private refresh(): void {
+		if (this.settings.autoModuleNotes) void this.updateModuleNotes(false);
 		updateAllChips(this.host);
 		this.app.workspace.getLeavesOfType(PANEL_TYPE).forEach((l) => (l.view as CodePanel).render());
+		this.renderMaps();
+	}
+
+	private renderMaps(): void {
+		this.app.workspace.getLeavesOfType(MAP_TYPE).forEach((l) => (l.view as MapView).render());
 	}
 
 	private refreshPanels(): void {
 		this.app.workspace.getLeavesOfType(PANEL_TYPE).forEach((l) => (l.view as CodePanel).refresh());
+		this.renderMaps();
+	}
+
+	async openMap(): Promise<void> {
+		const existing = this.app.workspace.getLeavesOfType(MAP_TYPE)[0];
+		const leaf = existing ?? this.app.workspace.getLeaf("tab");
+		if (!existing) await leaf.setViewState({ type: MAP_TYPE, active: true });
+		await this.app.workspace.revealLeaf(leaf);
 	}
 
 	async openPanel(): Promise<void> {
@@ -173,6 +197,45 @@ export default class CodeNotes extends Plugin {
 			if (!f) await this.app.vault.createFolder(path);
 			else if (!(f instanceof TFolder)) throw new Error(`${path} is a file, not a folder`);
 		}
+	}
+
+	private moduleRun: Promise<void> = Promise.resolve();
+
+	/** Runs one module-note update at a time, so two runs never create the same note. */
+	updateModuleNotes(report: boolean): Promise<void> {
+		this.moduleRun = this.moduleRun.then(() => this.writeModuleNotes(report));
+		return this.moduleRun;
+	}
+
+	/** Writes one note per module for every loaded repo. Only notes whose text changes are written. */
+	private async writeModuleNotes(report: boolean): Promise<void> {
+		if (!this.store.maps.size) {
+			if (report) new Notice("No codemaps loaded. Add a repo in Code Notes settings.");
+			return;
+		}
+		let written = 0;
+		try {
+			for (const [repo, map] of this.store.maps) {
+				const dir = normalizePath(`${this.settings.notesFolder}/${repo}/modules`);
+				await this.ensureFolder(dir);
+				const notes = renderAll(repo, map, (p) => this.index.notesFor(repo, p), (m) => `${dir}/${moduleNoteName(m)}`);
+				for (const [name, { mod, block }] of notes) {
+					const path = `${dir}/${name}.md`;
+					const file = this.app.vault.getAbstractFileByPath(path);
+					if (file && !(file instanceof TFile)) throw new Error(`${path} is a folder, not a note`);
+					const old = file ? await this.app.vault.read(file) : null;
+					const next = mergeGenerated(old, `${repo} · ${mod}`, block);
+					if (next === old) continue;
+					if (file) await this.app.vault.modify(file, next);
+					else await this.app.vault.create(path, next);
+					written++;
+				}
+			}
+		} catch (e) {
+			new Notice(`Module notes: ${(e as Error).message}`);
+			return;
+		}
+		if (report) new Notice(written ? `Updated ${written} module notes` : "Module notes are up to date");
 	}
 
 	private showBroken(): void {

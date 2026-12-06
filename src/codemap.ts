@@ -23,10 +23,18 @@ export interface CodeFile {
 	commits?: number;
 }
 
+export interface CodeModule {
+	manifest?: string;
+	projects?: string[];
+	dependsOn?: Record<string, number>;
+}
+
 export interface Codemap {
 	project?: string;
 	updated?: string;
+	entryPoints?: Array<{ rel: string; role?: string }>;
 	files: Record<string, CodeFile>;
+	modules?: Record<string, CodeModule>;
 }
 
 export function parseCodemap(text: string): Codemap {

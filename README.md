@@ -35,6 +35,24 @@ A chip with a red wavy line points at a file or symbol that is no longer in the 
 
 **Open code panel** (command or ribbon icon) shows the repo's files as a tree, with a badge for the number of notes linking to each file. Click a file for its details, the notes that link to it, **Open in editor** and **New note** (creates `Code notes/<repo>/<file>.md` with a link to it). **With notes** keeps only files that have notes.
 
+## Module notes
+
+**Update module notes** (command) writes one note per module of each repo into `Code notes/<repo>/modules/`: manifest, entry points, which modules it depends on and is used by (as links between module notes), its files (most used first, as code links) and the notes that link to its files.
+
+The generated part sits between `%% codemap:start %%` and `%% codemap:end %%`. Write your own notes above or below it: an update only replaces the block. Links inside the block don't count as notes about a file.
+
+Turn on **Keep module notes up to date** in settings to rewrite them whenever a codemap changes.
+
+## Code map
+
+**Open code map** (command or ribbon icon) shows one folder of a repo at a time: folders (double border) and files as boxes, with lines from a box to what it imports. Boxes that import others sit above them; dashed orange lines close a cycle. Boxes with no imports either way are listed below.
+
+- Click a box for its details and notes. Double-click a folder (or **Open folder**) to go in; the path on top goes back up.
+- **Find file or symbol** jumps to a file's folder and selects it.
+- **Notes on map** shows how many notes link into each box.
+
+It's kept small on purpose: one level at a time, up to 40 boxes.
+
 ## Install by hand
 
 Build with `npm install` then `npm run build`, and copy `main.js`, `styles.css` and `manifest.json` into `<vault>/.obsidian/plugins/code-notes/`.
