@@ -8,6 +8,7 @@ import { findCodeLinks, formatCodeLink, GEN_END, GEN_START, parseCodeLink } from
 import { mergeGenerated, moduleNoteName, renderAll } from "../src/moduleNotes";
 import { isBackEdge, layers, levelGraph } from "../src/graph";
 import { LinkIndex } from "../src/linkIndex";
+import { repoError, repoNameFrom } from "../src/repoForm";
 import { impactOf } from "../src/impact";
 import { coChangeEdges, fileCycles, heat } from "../src/health";
 import { diffMaps, diffNote } from "../src/compare";
@@ -306,5 +307,18 @@ describe("impact, health, compare", () => {
 		const note = diffNote("r", "then", d);
 		expect(note).toContain("## New files (1)");
 		expect(findCodeLinks(note)).toEqual([]);
+	});
+});
+
+describe("repo form", () => {
+	it("suggests a name from the folder", () => {
+		expect(repoNameFrom("D:\\Dev\\Projects\\Canvas Deck\\")).toBe("canvas-deck");
+		expect(repoNameFrom("/home/me/flow")).toBe("flow");
+	});
+	it("checks name and folder", () => {
+		expect(repoError("flow", "", [])).toBe("Enter the repo folder.");
+		expect(repoError("my flow", "D:\\x", [])).toContain("can't have spaces");
+		expect(repoError("flow", "D:\\x", ["flow"])).toContain("already called");
+		expect(repoError("flow", "D:\\x", ["deck"])).toBeNull();
 	});
 });

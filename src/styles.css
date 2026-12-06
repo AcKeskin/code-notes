@@ -412,3 +412,30 @@
 	flex-direction: column;
 	gap: 2px;
 }
+
+.code-notes-repo-row .setting-item-name {
+	font-family: var(--font-monospace);
+}
+.code-notes-repo-path {
+	font-family: var(--font-monospace);
+	word-break: break-all;
+}
+.code-notes-repo-empty {
+	padding: 8px 0 16px;
+}
+.code-notes-status-ok {
+	color: var(--text-success);
+}
+.code-notes-status-warn {
+	color: var(--text-warning);
+}
+.code-notes-status-bad {
+	color: var(--text-error);
+}
+.code-notes-repo-modal .code-notes-wide-input {
+	width: 320px;
+}
+.code-notes-repo-status {
+	min-height: 20px;
+	margin: 4px 0 8px;
+}

@@ -9,7 +9,7 @@ A fully vibe-coded Obsidian plugin I made for myself, built with [contexture](ht
 ## Set up
 
 1. Run `/update-codemap` in your repo, so it has `.claude/codemap.json`.
-2. In **Settings > Code Notes**, add the repo: a short name and its folder. Press **Save**.
+2. In **Settings > Code Notes**, press **Add repo** and paste the repo folder. The name fills in from the folder; the dialog tells you if the codemap is there.
 
 The plugin reloads a codemap when it changes.
 
