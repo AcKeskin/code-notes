@@ -1,0 +1,149 @@
+.code-notes-chip {
+	font-family: var(--font-monospace);
+	font-size: 0.9em;
+	padding: 0 6px;
+	border-radius: var(--radius-s);
+	background: var(--background-modifier-hover);
+	color: var(--text-accent);
+	cursor: pointer;
+	white-space: nowrap;
+}
+.code-notes-chip::before {
+	content: "‹›";
+	margin-right: 4px;
+	opacity: 0.6;
+}
+.code-notes-chip:hover {
+	background: var(--background-modifier-active-hover);
+}
+.code-notes-chip.is-broken {
+	color: var(--text-error);
+	text-decoration: line-through wavy;
+}
+.code-notes-chip.is-unchecked {
+	color: var(--text-muted);
+}
+
+.code-notes-card {
+	position: fixed;
+	top: var(--code-notes-top, 0);
+	left: var(--code-notes-left, 0);
+	z-index: var(--layer-popover);
+	max-width: 420px;
+	padding: 8px 10px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background: var(--background-primary);
+	box-shadow: var(--shadow-s);
+	font-size: var(--font-ui-small);
+	pointer-events: none;
+}
+.code-notes-card-title {
+	font-family: var(--font-monospace);
+	font-weight: 600;
+	margin-bottom: 4px;
+	word-break: break-all;
+}
+.code-notes-card-warn {
+	color: var(--text-error);
+	margin-bottom: 4px;
+}
+.code-notes-card-row {
+	display: flex;
+	gap: 8px;
+	margin: 2px 0;
+}
+.code-notes-card-label {
+	flex: 0 0 64px;
+	color: var(--text-muted);
+}
+.code-notes-card-hint {
+	margin-top: 6px;
+	color: var(--text-faint);
+}
+
+.code-notes-suggestion-detail {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.code-notes-panel {
+	font-size: var(--font-ui-small);
+}
+.code-notes-bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	align-items: center;
+	margin-bottom: 8px;
+}
+.code-notes-bar input[type="search"] {
+	flex: 1 1 120px;
+}
+.code-notes-toggle {
+	display: flex;
+	gap: 4px;
+	align-items: center;
+	color: var(--text-muted);
+}
+.code-notes-empty {
+	color: var(--text-muted);
+	padding: 6px 2px;
+}
+.code-notes-folder > summary {
+	cursor: pointer;
+	padding: 2px 0;
+}
+.code-notes-children {
+	padding-left: 14px;
+}
+.code-notes-count {
+	margin-left: 6px;
+	color: var(--text-faint);
+}
+.code-notes-file-row {
+	display: flex;
+	justify-content: space-between;
+	padding: 2px 4px;
+	border-radius: var(--radius-s);
+	cursor: pointer;
+	font-family: var(--font-monospace);
+}
+.code-notes-file-row:hover,
+.code-notes-file-row.is-selected {
+	background: var(--background-modifier-hover);
+}
+.code-notes-badge {
+	padding: 0 6px;
+	border-radius: var(--radius-s);
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+	font-size: var(--font-ui-smaller);
+}
+.code-notes-detail:not(:empty) {
+	margin: 4px 0 8px 8px;
+	padding-left: 8px;
+	border-left: 2px solid var(--background-modifier-border);
+}
+.code-notes-notes {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 6px 0;
+}
+.code-notes-actions {
+	display: flex;
+	gap: 6px;
+}
+
+.code-notes-broken {
+	padding: 6px 0;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+.code-notes-broken-link {
+	font-family: var(--font-monospace);
+}
+.code-notes-broken-why {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}

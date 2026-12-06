@@ -1,0 +1,137 @@
+import { describe, expect, it } from "vitest";
+import { brokenLinks, linkState } from "../src/check";
+import { cardRows } from "../src/card";
+import { type Codemap, resolve } from "../src/codemap";
+import { complete } from "../src/complete";
+import { editorLink } from "../src/config";
+import { findCodeLinks, formatCodeLink, parseCodeLink } from "../src/link";
+import { LinkIndex } from "../src/linkIndex";
+import { buildTree, folderNoteCount } from "../src/tree";
+
+const map: Codemap = {
+	updated: "2026-12-06",
+	files: {
+		"src/deck.ts": {
+			lines: 120,
+			purpose: "Deck model",
+			symbols: [
+				{ name: "Deck", kind: "class", line: 10, endLine: 90 },
+				{ name: "render", kind: "method", line: 40, parent: "Deck" },
+				{ name: "render", kind: "function", line: 100 },
+			],
+			importedBy: ["src/main.ts"],
+			tests: ["tests/deck.test.ts"],
+		},
+		"src/main.ts": { purpose: "Entry", imports: ["src/deck.ts"] },
+		"README.md": {},
+	},
+};
+const maps = new Map([["deck", map]]);
+const repos = new Set(["deck", "other"]);
+
+describe("parseCodeLink", () => {
+	it("reads repo, path and anchor", () => {
+		expect(parseCodeLink("code:deck/src/deck.ts#Deck.render")).toEqual({ repo: "deck", path: "src/deck.ts", anchor: "Deck.render" });
+		expect(parseCodeLink("deck/README.md")).toEqual({ repo: "deck", path: "README.md", anchor: undefined });
+	});
+	it("rejects links without a path", () => {
+		expect(parseCodeLink("code:deck")).toBeNull();
+		expect(parseCodeLink("code:deck/")).toBeNull();
+		expect(parseCodeLink("code:/src/a.ts")).toBeNull();
+		expect(parseCodeLink("code:a b/c")).toBeNull();
+	});
+	it("round-trips", () => {
+		expect(formatCodeLink(parseCodeLink("code:deck/src/deck.ts#40")!)).toBe("code:deck/src/deck.ts#40");
+	});
+});
+
+describe("findCodeLinks", () => {
+	it("finds inline links and fields, skipping fenced code", () => {
+		const md = [
+			"See `code:deck/src/deck.ts#Deck` and `code:deck/src/main.ts`.",
+			"```",
+			"`code:deck/hidden.ts`",
+			"```",
+			"- code:: deck/README.md",
+			"`plain code`",
+		].join("\n");
+		const links = findCodeLinks(md);
+		expect(links.map((l) => [l.path, l.noteLine])).toEqual([
+			["src/deck.ts", 0],
+			["src/main.ts", 0],
+			["README.md", 4],
+		]);
+	});
+});
+
+describe("resolve", () => {
+	it("finds files, symbols, methods and lines", () => {
+		expect(resolve(map, "src/deck.ts").status).toBe("ok");
+		expect(resolve(map, "src/gone.ts").status).toBe("no-file");
+		const top = resolve(map, "src/deck.ts", "render");
+		expect(top.status === "ok" && top.line).toBe(100);
+		const method = resolve(map, "src/deck.ts", "Deck.render");
+		expect(method.status === "ok" && method.line).toBe(40);
+		expect(resolve(map, "src/deck.ts", "Nope").status).toBe("no-symbol");
+		expect(resolve(map, "src/deck.ts", "50").status).toBe("ok");
+		expect(resolve(map, "src/deck.ts", "500").status).toBe("no-symbol");
+	});
+});
+
+describe("link checks", () => {
+	it("tells broken from unchecked", () => {
+		expect(linkState({ repo: "x", path: "a" }, repos, maps)).toBe("no-repo");
+		expect(linkState({ repo: "other", path: "a" }, repos, maps)).toBe("no-map");
+		expect(linkState({ repo: "deck", path: "src/deck.ts" }, repos, maps)).toBe("ok");
+		const broken = brokenLinks(
+			[["n.md", [{ repo: "deck", path: "gone.ts" }, { repo: "other", path: "a" }, { repo: "deck", path: "src/deck.ts" }]]],
+			repos,
+			maps,
+		);
+		expect(broken.map((b) => b.state)).toEqual(["no-file"]);
+	});
+});
+
+describe("complete", () => {
+	it("completes repos, files and symbols", () => {
+		expect(complete("de", maps).map((c) => c.value)).toEqual(["deck/"]);
+		expect(complete("deck/ma", maps)[0].value).toBe("deck/src/main.ts");
+		expect(complete("deck/src/deck.ts#ren", maps).map((c) => c.value)).toEqual(["deck/src/deck.ts#Deck.render", "deck/src/deck.ts#render"]);
+		expect(complete("nope/x", maps)).toEqual([]);
+	});
+});
+
+describe("LinkIndex", () => {
+	it("tracks notes per file across edits and renames", () => {
+		const idx = new LinkIndex();
+		idx.set("a.md", [{ repo: "deck", path: "src/deck.ts" }, { repo: "deck", path: "src/deck.ts", anchor: "Deck" }]);
+		idx.set("b.md", [{ repo: "deck", path: "src/deck.ts" }]);
+		expect(idx.countsFor("deck").get("src/deck.ts")).toBe(2);
+		idx.rename("a.md", "c.md");
+		expect(idx.notesFor("deck", "src/deck.ts")).toEqual(["b.md", "c.md"]);
+		idx.set("b.md", []);
+		expect(idx.notesFor("deck", "src/deck.ts")).toEqual(["c.md"]);
+	});
+});
+
+describe("tree", () => {
+	it("builds folders with counts", () => {
+		const t = buildTree(Object.keys(map.files));
+		expect(t.count).toBe(3);
+		expect(t.files).toEqual(["README.md"]);
+		expect(t.folders[0].name).toBe("src");
+		expect(t.folders[0].files).toEqual(["src/deck.ts", "src/main.ts"]);
+		expect(folderNoteCount(t, new Map([["src/main.ts", 2]]))).toBe(2);
+	});
+});
+
+describe("card and editor link", () => {
+	it("shows symbol and file info", () => {
+		const rows = cardRows(map.files["src/deck.ts"], map.files["src/deck.ts"].symbols![1], 3);
+		expect(rows[0]).toEqual({ label: "method", text: "Deck.render :40" });
+		expect(rows.find((r) => r.label === "Notes")?.text).toBe("3 linking here");
+	});
+	it("fills the editor template with forward slashes", () => {
+		expect(editorLink("vscode://file/{path}:{line}", "D:\\repo\\src\\a.ts", 12)).toBe("vscode://file/D:/repo/src/a.ts:12");
+	});
+});
