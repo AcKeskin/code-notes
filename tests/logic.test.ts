@@ -8,6 +8,7 @@ import { findCodeLinks, formatCodeLink, GEN_END, GEN_START, parseCodeLink } from
 import { mergeGenerated, moduleNoteName, renderAll } from "../src/moduleNotes";
 import { isBackEdge, layers, levelGraph } from "../src/graph";
 import { LinkIndex } from "../src/linkIndex";
+import { type CodeClass, umlBox, umlGraph } from "../src/uml";
 import { buildTree, folderNoteCount } from "../src/tree";
 
 const map: Codemap = {
@@ -210,5 +211,38 @@ describe("map graph", () => {
 		const rows = layers(src.nodes, src.edges);
 		expect(rows.flat().sort()).toEqual(["src/main.ts", "src/ui"]);
 		expect(src.edges.filter((e) => isBackEdge(rows, e)).length).toBe(1);
+	});
+});
+
+describe("uml", () => {
+	const u = {
+		files: {},
+		classes: [
+			{ name: "Shape", kind: "interface", file: "src/shape.ts" },
+			{ name: "Base", kind: "class", file: "lib/base.ts", attributes: ["abstract"] },
+			{
+				name: "Circle",
+				kind: "class",
+				file: "src/circle.ts",
+				extends: ["Base"],
+				implements: ["ns::Shape"],
+				fields: [{ name: "c", type: "Point", access: "private", types: ["Point"], owns: true }],
+				signatures: [{ name: "area", params: [{ name: "k", type: "number" }], returns: "number", access: "public", static: true }],
+			},
+			{ name: "Point", kind: "struct", file: "src/point.ts" },
+		],
+	} as unknown as Codemap;
+	it("finds relations and adds outside classes as stubs", () => {
+		const g = umlGraph(u, "src");
+		expect(g.edges.map((e) => `${e.kind}:${e.to}`).sort()).toEqual(["extends:lib/base.ts#Base", "implements:src/shape.ts#Shape", "owns:src/point.ts#Point"]);
+		expect(g.nodes.find((n) => n.id === "lib/base.ts#Base")?.isStub).toBe(true);
+	});
+	it("renders a class box", () => {
+		const c = (u as unknown as { classes: CodeClass[] }).classes[2];
+		const box = umlBox(c);
+		expect(box.title).toBe("Circle");
+		expect(box.sections[0][0].text).toBe("- c: Point");
+		expect(box.sections[1][0]).toEqual({ text: "+ area(k: number): number", isStatic: true, isAbstract: undefined });
+		expect(umlBox((u as unknown as { classes: CodeClass[] }).classes[0]).stereotype).toBe("«interface»");
 	});
 });

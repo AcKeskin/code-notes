@@ -281,3 +281,105 @@
 	color: var(--text-faint);
 	font-size: var(--font-ui-smaller);
 }
+
+.code-notes-modes {
+	display: flex;
+	gap: 2px;
+}
+.code-notes-subfolders {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	align-items: center;
+	margin-bottom: 10px;
+}
+.code-notes-subfolders button {
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	padding: 2px 8px;
+	height: auto;
+}
+.code-notes-uml {
+	position: absolute;
+	left: var(--code-notes-x);
+	top: var(--code-notes-y);
+	width: 240px;
+	height: var(--code-notes-bh);
+	box-sizing: border-box;
+	border: 1px solid var(--text-muted);
+	background: var(--background-primary);
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	cursor: pointer;
+	overflow: hidden;
+}
+.code-notes-uml.is-stub {
+	border-style: dashed;
+	opacity: 0.75;
+}
+.code-notes-uml.is-selected {
+	border-color: var(--interactive-accent);
+	box-shadow: 0 0 0 1px var(--interactive-accent);
+}
+.code-notes-uml-head {
+	height: auto;
+	min-height: 30px;
+	box-sizing: border-box;
+	padding: 6px 8px;
+	text-align: center;
+	background: var(--background-secondary);
+}
+.code-notes-uml-stereo {
+	line-height: 14px;
+	color: var(--text-muted);
+}
+.code-notes-uml-title {
+	font-weight: 700;
+	line-height: 18px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.code-notes-uml-title.is-abstract,
+.code-notes-uml-line.is-abstract {
+	font-style: italic;
+}
+.code-notes-uml-section {
+	padding: 6px 8px;
+	border-top: 1px solid var(--text-muted);
+}
+.code-notes-uml-line {
+	line-height: 16px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.code-notes-uml-line.is-static {
+	text-decoration: underline;
+}
+.code-notes-map-line.is-implements {
+	stroke-dasharray: 6 4;
+}
+.code-notes-uml-hollow {
+	fill: var(--background-primary);
+	stroke: var(--text-muted);
+	stroke-width: 1.5;
+}
+.code-notes-uml-filled {
+	fill: var(--text-muted);
+}
+.code-notes-uml-open {
+	fill: none;
+	stroke: var(--text-muted);
+	stroke-width: 1.5;
+}
+.code-notes-map-lines.is-uml .code-notes-map-line {
+	stroke: var(--text-muted);
+	stroke-width: 1.5;
+}
+.code-notes-map-lines.is-uml .code-notes-map-line.is-active {
+	stroke: var(--interactive-accent);
+}
+.code-notes-map-side {
+	word-break: break-word;
+}

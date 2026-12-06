@@ -51,6 +51,8 @@ Turn on **Keep module notes up to date** in settings to rewrite them whenever a 
 - **Find file or symbol** jumps to a file's folder and selects it.
 - **Notes on map** shows how many notes link into each box.
 
+**Classes (UML)** draws the classes under the current folder as a UML class diagram: stereotype («interface», «struct», «enum»), fields and method signatures with + - # visibility, static underlined, abstract in italics. Hollow triangle: extends (solid line) or implements (dashed). Filled diamond: owns. Arrow: uses (shown for the picked class). Classes outside the folder that they relate to show as dashed boxes. Double-click a class to open it in your editor. Needs class data in the codemap (contexture's tree-sitter deps).
+
 It's kept small on purpose: one level at a time, up to 40 boxes.
 
 ## Install by hand

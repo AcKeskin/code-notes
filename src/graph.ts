@@ -77,7 +77,7 @@ export function levelGraph(map: Codemap, folder: string, cap = 40, keep?: string
  * Rows for a top-down layout: a node sits below everything that imports it.
  * Edges that close a cycle are ignored for the layering.
  */
-export function layers(nodes: MapNode[], edges: MapEdge[]): string[][] {
+export function layers(nodes: ReadonlyArray<{ id: string }>, edges: MapEdge[]): string[][] {
 	const out = new Map<string, string[]>(nodes.map((n) => [n.id, []]));
 	for (const e of edges) out.get(e.from)?.push(e.to);
 	const state = new Map<string, 1 | 2>();

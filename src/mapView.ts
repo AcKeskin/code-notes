@@ -2,6 +2,8 @@ import { ItemView, type WorkspaceLeaf } from "obsidian";
 import { symbolLabel } from "./codemap";
 import { renderFileDetail } from "./fileDetail";
 import { isBackEdge, layers, levelGraph, type MapEdge, type MapNode } from "./graph";
+import { umlGraph } from "./uml";
+import { drawUml } from "./umlDraw";
 import type CodeNotes from "./main";
 
 export const MAP_TYPE = "code-notes-map";
@@ -27,6 +29,7 @@ export class MapView extends ItemView {
 	private folder = "";
 	private selected: string | null = null;
 	private showNotes = true;
+	private mode: "files" | "classes" = "files";
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -76,6 +79,16 @@ export class MapView extends ItemView {
 			this.selected = null;
 			this.render();
 		});
+		const modes = bar.createDiv({ cls: "code-notes-modes" });
+		for (const [m, label] of [["files", "Files"], ["classes", "Classes (UML)"]] as const) {
+			const b = modes.createEl("button", { text: label });
+			b.toggleClass("mod-cta", this.mode === m);
+			b.addEventListener("click", () => {
+				this.mode = m;
+				this.selected = null;
+				this.render();
+			});
+		}
 		this.searchBox(bar);
 		const toggle = bar.createEl("label", { cls: "code-notes-toggle" });
 		const box = toggle.createEl("input", { type: "checkbox" });
@@ -101,8 +114,61 @@ export class MapView extends ItemView {
 		const main = root.createDiv({ cls: "code-notes-map-main" });
 		const canvas = main.createDiv({ cls: "code-notes-map-canvas" });
 		const side = main.createDiv({ cls: "code-notes-map-side" });
-		this.drawLevel(canvas);
-		this.drawSide(side);
+		if (this.mode === "classes") {
+			this.drawClasses(canvas);
+			this.drawClassSide(side);
+		} else {
+			this.drawLevel(canvas);
+			this.drawSide(side);
+		}
+	}
+
+	private drawClasses(canvas: HTMLElement): void {
+		const map = this.plugin.store.maps.get(this.repo);
+		if (!map) return;
+		const subs = levelGraph(map, this.folder, 1000).nodes.filter((n) => n.isFolder);
+		if (subs.length) {
+			const chips = canvas.createDiv({ cls: "code-notes-subfolders" });
+			chips.createSpan({ cls: "code-notes-empty", text: "Narrow to:" });
+			for (const n of subs) {
+				const c = chips.createEl("button", { text: `${n.name}/` });
+				c.addEventListener("click", () => this.go(n.id));
+			}
+		}
+		const graph = umlGraph(map, this.folder);
+		if (!graph.nodes.length) {
+			canvas.createDiv({
+				cls: "code-notes-empty",
+				text: "No classes here. The codemap lists classes when contexture's tree-sitter deps are installed (npm install in the update-codemap skill folder).",
+			});
+			return;
+		}
+		drawUml(canvas, graph, {
+			selected: this.selected,
+			onSelect: (id) => {
+				this.selected = id === this.selected ? null : id;
+				this.render();
+			},
+			onOpen: (node) => this.plugin.open({ repo: this.repo, path: node.cls.file, anchor: node.cls.name }),
+		});
+		if (graph.hidden) canvas.createDiv({ cls: "code-notes-empty", text: `${graph.hidden} more classes not shown. Narrow to a folder to see them.` });
+	}
+
+	private drawClassSide(side: HTMLElement): void {
+		const map = this.plugin.store.maps.get(this.repo);
+		const sel = this.selected;
+		const hash = sel?.lastIndexOf("#") ?? -1;
+		if (!map || !sel || hash < 0) {
+			side.createDiv({
+				cls: "code-notes-empty",
+				text: "Click a class for details, double-click to open it in your editor. Hollow triangle: extends (solid) or implements (dashed). Diamond: owns. Arrow: uses (shown for the picked class). Dashed boxes are outside this folder.",
+			});
+			return;
+		}
+		const file = sel.slice(0, hash);
+		side.createDiv({ cls: "code-notes-card-title", text: sel.slice(hash + 1) });
+		side.createDiv({ cls: "code-notes-empty", text: file });
+		renderFileDetail(side, this.plugin, this.repo, file);
 	}
 
 	private go(folder: string, select: string | null = null): void {
