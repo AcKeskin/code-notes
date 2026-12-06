@@ -1,7 +1,9 @@
 import { ItemView, type WorkspaceLeaf } from "obsidian";
 import { symbolLabel } from "./codemap";
 import { renderFileDetail } from "./fileDetail";
-import { isBackEdge, layers, levelGraph, type MapEdge, type MapNode } from "./graph";
+import { childOf, isBackEdge, layers, levelGraph, type MapEdge, type MapNode } from "./graph";
+import { type CoChangeEdge, coChangeEdges, fileCycles, HEAT_LABEL, type HeatMetric, heat } from "./health";
+import { impactOf } from "./impact";
 import { umlGraph } from "./uml";
 import { drawUml } from "./umlDraw";
 import type CodeNotes from "./main";
@@ -30,6 +32,8 @@ export class MapView extends ItemView {
 	private selected: string | null = null;
 	private showNotes = true;
 	private mode: "files" | "classes" = "files";
+	private metric: HeatMetric = "none";
+	private showCoChange = false;
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -90,6 +94,24 @@ export class MapView extends ItemView {
 			});
 		}
 		this.searchBox(bar);
+		if (this.mode === "files") {
+			const colour = bar.createEl("select", { cls: "dropdown" });
+			for (const m of Object.keys(HEAT_LABEL) as HeatMetric[]) colour.createEl("option", { text: HEAT_LABEL[m], value: m });
+			colour.value = this.metric;
+			colour.addEventListener("change", () => {
+				this.metric = colour.value as HeatMetric;
+				this.render();
+			});
+			const co = bar.createEl("label", { cls: "code-notes-toggle" });
+			const coBox = co.createEl("input", { type: "checkbox" });
+			coBox.checked = this.showCoChange;
+			co.appendText("Changes with");
+			co.setAttribute("title", "Dashed lines between boxes whose files change in the same commits but don't import each other (git history).");
+			coBox.addEventListener("change", () => {
+				this.showCoChange = coBox.checked;
+				this.render();
+			});
+		}
 		const toggle = bar.createEl("label", { cls: "code-notes-toggle" });
 		const box = toggle.createEl("input", { type: "checkbox" });
 		box.checked = this.showNotes;
@@ -224,11 +246,28 @@ export class MapView extends ItemView {
 		svg.classList.add("code-notes-map-lines");
 		stage.appendChild(svg);
 		for (const e of graph.edges) this.drawEdge(svg, e, placed, rows);
+		if (this.showCoChange) {
+			const pairs = new Set(graph.edges.map((e) => (e.from < e.to ? `${e.from}\n${e.to}` : `${e.to}\n${e.from}`)));
+			const owner = (p: string) => {
+				const c = childOf(this.folder, p);
+				return c && placed.has(c.id) ? c.id : undefined;
+			};
+			for (const c of coChangeEdges(map, owner, pairs)) this.drawCoChange(svg, c, placed);
+		}
 		if (looseTop >= 0) {
 			const label = stage.createDiv({ cls: "code-notes-map-label", text: rows.length ? "No imports to or from the boxes above" : "No imports between these" });
 			label.setCssProps({ "--code-notes-y": `${looseTop}px` });
 		}
 
+		const heatOf = heat(map, graph.nodes, this.metric);
+		const cycles = fileCycles(map);
+		const impacted = new Set<string>();
+		if (this.selected && map.files[this.selected]) {
+			for (const f of impactOf(map, this.selected).files) {
+				const c = childOf(this.folder, f.path);
+				if (c) impacted.add(c.id);
+			}
+		}
 		const counts = this.plugin.index.countsFor(this.repo);
 		const notesIn = (n: MapNode) => {
 			if (!n.isFolder) return counts.get(n.id) ?? 0;
@@ -240,8 +279,16 @@ export class MapView extends ItemView {
 			const el = stage.createDiv({ cls: "code-notes-map-box" });
 			el.toggleClass("is-folder", node.isFolder);
 			el.toggleClass("is-selected", node.id === this.selected);
-			el.setCssProps({ "--code-notes-x": `${x}px`, "--code-notes-y": `${top}px` });
-			el.createDiv({ cls: "code-notes-map-name", text: node.isFolder ? `${node.name}/` : node.name });
+			el.toggleClass("is-impacted", impacted.has(node.id) && node.id !== this.selected);
+			const h = heatOf.get(node.id) ?? 0;
+			el.setCssProps({ "--code-notes-x": `${x}px`, "--code-notes-y": `${top}px`, "--code-notes-heat": `${Math.round(h * 70)}%` });
+			el.toggleClass("has-heat", h > 0);
+			const inCycle = node.isFolder ? [...cycles.keys()].filter((p) => p.startsWith(`${node.id}/`)).length : cycles.has(node.id) ? 1 : 0;
+			const name = el.createDiv({ cls: "code-notes-map-name", text: node.isFolder ? `${node.name}/` : node.name });
+			if (inCycle) {
+				const mark = name.createSpan({ cls: "code-notes-cycle", text: " ⟲" });
+				mark.setAttribute("title", node.isFolder ? `${inCycle} files in an import cycle` : "In an import cycle");
+			}
 			const purpose = node.isFolder ? `${node.count} file${node.count === 1 ? "" : "s"}` : (map.files[node.id]?.purpose ?? "");
 			el.createDiv({ cls: "code-notes-map-sub", text: purpose });
 			const n = this.showNotes ? notesIn(node) : 0;
@@ -268,12 +315,30 @@ export class MapView extends ItemView {
 		const path = document.createElementNS(SVG, "path");
 		path.setAttribute("d", `M${x1},${y1} C${x1},${y1 + bend} ${x2},${y2 - bend} ${x2},${y2}`);
 		path.classList.add("code-notes-map-line");
-		if (back) path.classList.add("is-back");
+		if (back) path.classList.add("is-cycle");
 		if (this.selected && (e.from === this.selected || e.to === this.selected)) path.classList.add("is-active");
 		else if (this.selected) path.classList.add("is-dim");
 		path.setAttribute("stroke-width", String(Math.min(4, 1 + Math.log2(e.weight))));
 		const title = document.createElementNS(SVG, "title");
-		title.textContent = `${e.weight} import${e.weight > 1 ? "s" : ""}`;
+		title.textContent = `${e.weight} import${e.weight > 1 ? "s" : ""}${back ? ", closes an import cycle" : ""}`;
+		path.appendChild(title);
+		svg.appendChild(path);
+	}
+
+	private drawCoChange(svg: SVGSVGElement, c: CoChangeEdge, placed: Map<string, Placed>): void {
+		const a = placed.get(c.from);
+		const b = placed.get(c.to);
+		if (!a || !b) return;
+		const x1 = a.x + BOX_W;
+		const y1 = a.y + BOX_H / 2;
+		const x2 = b.x;
+		const y2 = b.y + BOX_H / 2;
+		const [sx, sy, tx, ty] = x1 <= x2 ? [x1, y1, x2, y2] : [b.x + BOX_W, y2, a.x, y1];
+		const path = document.createElementNS(SVG, "path");
+		path.setAttribute("d", `M${sx},${sy} C${sx + 40},${sy} ${tx - 40},${ty} ${tx},${ty}`);
+		path.classList.add("code-notes-map-line", "is-cochange");
+		const title = document.createElementNS(SVG, "title");
+		title.textContent = `Changed together in ${c.together} commits, no import between them`;
 		path.appendChild(title);
 		svg.appendChild(path);
 	}
@@ -281,12 +346,22 @@ export class MapView extends ItemView {
 	private drawSide(side: HTMLElement): void {
 		const map = this.plugin.store.maps.get(this.repo);
 		if (!map || !this.selected) {
-			side.createDiv({ cls: "code-notes-empty", text: "Click a box for details. Double-click a folder to open it. Lines go from a file to what it imports." });
+			side.createDiv({
+				cls: "code-notes-empty",
+				text: "Click a box for details and what depends on it (outlined). Double-click a folder to open it. Lines go from a file to what it imports; red dashed lines close an import cycle (⟲). All import lines come from resolved imports.",
+			});
+			const amb = map?.ambiguousImports?.count;
+			if (amb) side.createDiv({ cls: "code-notes-empty", text: `${amb} imports matched several files, so the codemap left them out.` });
 			return;
 		}
 		const id = this.selected;
 		side.createDiv({ cls: "code-notes-card-title", text: id });
 		if (map.files[id]) {
+			const cycle = fileCycles(map).get(id);
+			if (cycle) {
+				const peers = [...fileCycles(map)].filter(([p, c]) => c === cycle && p !== id).map(([p]) => p);
+				side.createDiv({ cls: "code-notes-card-warn", text: `In an import cycle with ${peers.slice(0, 5).join(", ")}${peers.length > 5 ? " …" : ""}` });
+			}
 			renderFileDetail(side, this.plugin, this.repo, id);
 			return;
 		}
@@ -305,6 +380,8 @@ export class MapView extends ItemView {
 		row("Uses", outsideText(uses.size));
 		row("Used by", outsideText(usedBy.size));
 		row("Notes", String(notes.size));
+		const cycles = new Set([...fileCycles(map)].filter(([p]) => p.startsWith(`${id}/`)).map(([, c]) => c));
+		if (cycles.size) row("Cycles", `${cycles.size} import cycle${cycles.size === 1 ? "" : "s"} touch files here`);
 		const list = side.createDiv({ cls: "code-notes-notes" });
 		for (const note of [...notes].sort()) {
 			const a = list.createEl("a", { text: note.replace(/\.md$/, "") });

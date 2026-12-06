@@ -193,10 +193,6 @@
 	stroke: var(--text-faint);
 	pointer-events: stroke;
 }
-.code-notes-map-line.is-back {
-	stroke: var(--text-warning);
-	stroke-dasharray: 4 3;
-}
 .code-notes-map-line.is-active {
 	stroke: var(--interactive-accent);
 }
@@ -382,4 +378,37 @@
 }
 .code-notes-map-side {
 	word-break: break-word;
+}
+.code-notes-map-box.has-heat {
+	background: color-mix(in srgb, var(--color-red) var(--code-notes-heat), var(--background-primary));
+}
+.code-notes-map-box.is-impacted {
+	border-color: var(--color-orange);
+	border-style: dashed;
+}
+.code-notes-cycle {
+	color: var(--color-red);
+}
+.code-notes-map-line.is-cycle {
+	stroke: var(--color-red);
+	stroke-dasharray: 4 3;
+}
+.code-notes-map-line.is-cochange {
+	stroke: var(--color-blue);
+	stroke-dasharray: 2 4;
+}
+.code-notes-impact {
+	margin: 6px 0;
+}
+.code-notes-impact > summary {
+	cursor: pointer;
+	font-weight: 600;
+}
+.code-notes-impact-list {
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	padding: 4px 0 0 8px;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
 }

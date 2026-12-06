@@ -8,6 +8,9 @@ import { findCodeLinks, formatCodeLink, GEN_END, GEN_START, parseCodeLink } from
 import { mergeGenerated, moduleNoteName, renderAll } from "../src/moduleNotes";
 import { isBackEdge, layers, levelGraph } from "../src/graph";
 import { LinkIndex } from "../src/linkIndex";
+import { impactOf } from "../src/impact";
+import { coChangeEdges, fileCycles, heat } from "../src/health";
+import { diffMaps, diffNote } from "../src/compare";
 import { type CodeClass, umlBox, umlGraph } from "../src/uml";
 import { buildTree, folderNoteCount } from "../src/tree";
 
@@ -244,5 +247,64 @@ describe("uml", () => {
 		expect(box.sections[0][0].text).toBe("- c: Point");
 		expect(box.sections[1][0]).toEqual({ text: "+ area(k: number): number", isStatic: true, isAbstract: undefined });
 		expect(umlBox((u as unknown as { classes: CodeClass[] }).classes[0]).stereotype).toBe("«interface»");
+	});
+});
+
+describe("impact, health, compare", () => {
+	const m: Codemap = {
+		files: {
+			"a.ts": { imports: ["b.ts"], importedBy: ["b.ts", "c.ts"], symbols: [{ name: "run", kind: "function", line: 1 }] },
+			"b.ts": { imports: ["a.ts"], importedBy: ["a.ts", "d.ts"], symbols: [{ name: "go", kind: "function" }, { name: "Box", kind: "class" }, { name: "go", kind: "method", parent: "Box" }], lines: 10 },
+			"c.ts": { importedBy: ["t.test.ts"], imports: ["a.ts"], churn: 50, lines: 100, tests: ["t.test.ts"] },
+			"d.ts": { imports: ["b.ts"], churn: 5, lines: 10 },
+			"t.test.ts": { imports: ["c.ts"], isTest: true },
+		},
+		calls: [
+			{ file: "d.ts", caller: "main", callee: "go" },
+			{ file: "a.ts", caller: "run", callee: "Box.go" },
+		],
+	};
+	it("walks importers and finds tests", () => {
+		const i = impactOf(m, "a.ts");
+		expect(i.files.map((f) => [f.path, f.depth])).toEqual([["b.ts", 1], ["c.ts", 1], ["d.ts", 2]]);
+		expect(i.tests).toEqual(["t.test.ts"]);
+	});
+	it("marks calls by bare name as guesses", () => {
+		const i = impactOf(m, "b.ts", "go");
+		expect(i.callers).toEqual([{ file: "d.ts", caller: "main", isGuess: true }]);
+		const j = impactOf(m, "b.ts", "Box.go");
+		expect(j.callers).toEqual([
+			{ file: "d.ts", caller: "main", isGuess: true },
+			{ file: "a.ts", caller: "run", isGuess: false },
+		]);
+		expect(resolve(m, "b.ts", "go").status === "ok" && (resolve(m, "b.ts", "go") as { isGuess?: boolean }).isGuess).toBe(true);
+	});
+	it("finds cycles and heat", () => {
+		const cyc = fileCycles(m);
+		expect(cyc.get("a.ts")).toBe(cyc.get("b.ts"));
+		expect(cyc.has("c.ts")).toBe(false);
+		const nodes = levelGraph(m, "").nodes;
+		const h = heat(m, nodes, "churn");
+		expect(h.get("c.ts")).toBe(1);
+		expect(h.get("d.ts")).toBe(0.5);
+		expect(heat(m, nodes, "untested").get("a.ts")).toBe(1);
+	});
+	it("finds co-change pairs without imports", () => {
+		const cm: Codemap = { files: { "x/a.ts": { changesWith: [{ file: "y/b.ts", together: 4, share: 0.5 }] }, "y/b.ts": {} } };
+		expect(coChangeEdges(cm, (p) => p.split("/")[0], new Set())).toEqual([{ from: "x", to: "y", together: 4 }]);
+		expect(coChangeEdges(cm, (p) => p.split("/")[0], new Set(["x\ny"]))).toEqual([]);
+	});
+	it("diffs two codemaps", () => {
+		const after: Codemap = { files: { ...m.files, "e.ts": {}, "b.ts": { ...m.files["b.ts"], lines: 80, symbols: [{ name: "go", kind: "function" }, { name: "stop", kind: "function" }] } } };
+		delete (after.files as Record<string, unknown>)["d.ts"];
+		const d = diffMaps(m, after);
+		expect(d.added).toEqual(["e.ts"]);
+		expect(d.removed).toEqual(["d.ts"]);
+		expect(d.resized).toEqual([{ path: "b.ts", from: 10, to: 80 }]);
+		expect(d.symbolsAdded).toEqual([{ path: "b.ts", name: "stop" }]);
+		expect(d.symbolsRemoved.map((s) => s.name).sort()).toEqual(["Box", "Box.go"]);
+		const note = diffNote("r", "then", d);
+		expect(note).toContain("## New files (1)");
+		expect(findCodeLinks(note)).toEqual([]);
 	});
 });

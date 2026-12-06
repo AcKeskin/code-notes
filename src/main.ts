@@ -4,16 +4,19 @@ import { BrokenModal } from "./brokenModal";
 import { brokenLinks, linkState } from "./check";
 import { createChip, type Host, hideCard, updateAllChips } from "./chip";
 import { resolve } from "./codemap";
+import { diffMaps, diffNote } from "./compare";
 import { DEFAULTS, editorLink, type Settings } from "./config";
 import { linkItems } from "./complete";
 import { InsertModal } from "./insertModal";
 import { type CodeLink, findCodeLinks, formatCodeLink, parseCodeLink } from "./link";
+import { impactOf } from "./impact";
 import { LinkIndex } from "./linkIndex";
 import { MAP_TYPE, MapView } from "./mapView";
 import { mergeGenerated, moduleNoteName, renderAll } from "./moduleNotes";
 import { livePreview } from "./livePreview";
 import { CodePanel, PANEL_TYPE } from "./panel";
 import { SettingsTab } from "./settings";
+import { type Snapshot, SnapshotPicker, SnapshotStore } from "./snapshots";
 import { CodemapStore } from "./store";
 import { CodeSuggest } from "./suggest";
 
@@ -21,6 +24,7 @@ export default class CodeNotes extends Plugin {
 	settings: Settings = { ...DEFAULTS };
 	index = new LinkIndex();
 	store = new CodemapStore(() => this.refresh());
+	snapshots: SnapshotStore | null = null;
 
 	private host: Host = {
 		state: (link) => linkState(link, this.store.repoNames, this.store.maps),
@@ -32,6 +36,23 @@ export default class CodeNotes extends Plugin {
 			return { file: r.file, symbol: r.status === "ok" ? r.symbol : undefined };
 		},
 		notesFor: (repo, path) => this.index.notesFor(repo, path),
+		extraRows: (link) => {
+			const map = this.store.maps.get(link.repo);
+			if (!map) return [];
+			const rows: Array<{ label: string; text: string }> = [];
+			const r = resolve(map, link.path, link.anchor);
+			if (r.status === "ok" && r.isGuess) rows.push({ label: "Match", text: "Guessed: several symbols have this name. Use Class.method to pin it." });
+			const symbol = r.status === "ok" && r.symbol ? link.anchor : undefined;
+			const impact = impactOf(map, link.path, symbol);
+			if (symbol && impact.callers.length) {
+				const guesses = impact.callers.filter((c) => c.isGuess).length;
+				rows.push({ label: "Called by", text: `${impact.callers.length}${guesses ? ` (${guesses} matched by name only)` : ""}` });
+			}
+			if (impact.files.length || impact.tests.length) {
+				rows.push({ label: "If changed", text: `${impact.files.length} files depend on it, ${impact.tests.length} tests reach it` });
+			}
+			return rows;
+		},
 		open: (link) => this.open(link),
 	};
 
@@ -39,6 +60,7 @@ export default class CodeNotes extends Plugin {
 		const saved = (await this.loadData()) as Partial<Settings> | null;
 		this.settings = { ...DEFAULTS, ...saved, repos: saved?.repos ?? [] };
 		this.addSettingTab(new SettingsTab(this.app, this));
+		this.snapshots = new SnapshotStore(this.app, this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`);
 		this.registerView(PANEL_TYPE, (leaf) => new CodePanel(leaf, this));
 		this.registerView(MAP_TYPE, (leaf) => new MapView(leaf, this));
 
@@ -74,6 +96,8 @@ export default class CodeNotes extends Plugin {
 			name: "Update module notes",
 			callback: () => void this.updateModuleNotes(true),
 		});
+		this.addCommand({ id: "save-snapshot", name: "Save codemap snapshot", callback: () => void this.saveSnapshots() });
+		this.addCommand({ id: "compare-snapshot", name: "Compare codemap with a snapshot", callback: () => void this.pickSnapshot() });
 		this.addCommand({ id: "broken-links", name: "List broken code links", callback: () => this.showBroken() });
 		this.addCommand({
 			id: "reload",
@@ -128,6 +152,7 @@ export default class CodeNotes extends Plugin {
 
 	private refresh(): void {
 		if (this.settings.autoModuleNotes) void this.updateModuleNotes(false);
+		void this.baselineSnapshots();
 		updateAllChips(this.host);
 		this.app.workspace.getLeavesOfType(PANEL_TYPE).forEach((l) => (l.view as CodePanel).render());
 		this.renderMaps();
@@ -236,6 +261,59 @@ export default class CodeNotes extends Plugin {
 			return;
 		}
 		if (report) new Notice(written ? `Updated ${written} module notes` : "Module notes are up to date");
+	}
+
+	/** The first time a repo's codemap loads, keep a copy so there is something to compare with later. */
+	private async baselineSnapshots(): Promise<void> {
+		const store = this.snapshots;
+		if (!store) return;
+		try {
+			for (const [repo, map] of this.store.maps) {
+				if (!(await store.list(repo)).length) await store.save(repo, map, new Date());
+			}
+		} catch (e) {
+			console.error("Code Notes: snapshot failed", e);
+		}
+	}
+
+	private async saveSnapshots(): Promise<void> {
+		const store = this.snapshots;
+		if (!store || !this.store.maps.size) {
+			new Notice("No codemaps loaded.");
+			return;
+		}
+		for (const [repo, map] of this.store.maps) await store.save(repo, map, new Date());
+		new Notice(`Saved a snapshot of ${this.store.maps.size} codemap${this.store.maps.size === 1 ? "" : "s"}`);
+	}
+
+	private async pickSnapshot(): Promise<void> {
+		const store = this.snapshots;
+		if (!store) return;
+		const all = (await Promise.all([...this.store.maps.keys()].map((r) => store.list(r)))).flat();
+		if (!all.length) {
+			new Notice("No snapshots yet. Run Save codemap snapshot first.");
+			return;
+		}
+		new SnapshotPicker(this.app, all, (s) => void this.compareWith(s)).open();
+	}
+
+	private async compareWith(s: Snapshot): Promise<void> {
+		const store = this.snapshots;
+		const now = this.store.maps.get(s.repo);
+		if (!store || !now) return;
+		try {
+			const before = await store.read(s);
+			const dir = normalizePath(`${this.settings.notesFolder}/${s.repo}`);
+			await this.ensureFolder(dir);
+			const path = `${dir}/Changes since ${s.name}.md`;
+			const text = diffNote(s.repo, s.name, diffMaps(before, now));
+			const existing = this.app.vault.getAbstractFileByPath(path);
+			const file = existing instanceof TFile ? existing : await this.app.vault.create(path, text);
+			if (existing instanceof TFile) await this.app.vault.modify(existing, text);
+			await this.app.workspace.getLeaf(false).openFile(file);
+		} catch (e) {
+			new Notice(`Compare failed: ${(e as Error).message}`);
+		}
 	}
 
 	private showBroken(): void {

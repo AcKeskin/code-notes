@@ -51,9 +51,21 @@ Turn on **Keep module notes up to date** in settings to rewrite them whenever a 
 - **Find file or symbol** jumps to a file's folder and selects it.
 - **Notes on map** shows how many notes link into each box.
 
+- **If I change this** (in a file's details): every file that imports it, directly or through others, the tests that reach it, and the notes about those files that may go stale. Boxes it reaches get an orange dashed outline.
+- **Colour** boxes by churn, size, commits or "no tests reach it" to spot hotspots. Folders add up their files.
+- **Health:** red dashed lines close an import cycle, and ⟲ marks files (or folders holding files) in one. **Changes with** adds dotted blue lines between boxes whose files change in the same commits but don't import each other.
+
 **Classes (UML)** draws the classes under the current folder as a UML class diagram: stereotype («interface», «struct», «enum»), fields and method signatures with + - # visibility, static underlined, abstract in italics. Hollow triangle: extends (solid line) or implements (dashed). Filled diamond: owns. Arrow: uses (shown for the picked class). Classes outside the folder that they relate to show as dashed boxes. Double-click a class to open it in your editor. Needs class data in the codemap (contexture's tree-sitter deps).
 
 It's kept small on purpose: one level at a time, up to 40 boxes.
+
+## Compare codemaps
+
+The first time a repo's codemap loads, the plugin keeps a copy (in its own folder, newest 10 per repo). **Save codemap snapshot** keeps another. **Compare codemap with a snapshot** writes a note `Code notes/<repo>/Changes since <time>.md`: new and removed files, files that grew or shrank, new and removed symbols.
+
+## Exact or guessed
+
+Import lines come from imports the codemap resolved, so they're exact; imports that matched several files are left out (the map says how many). A link like `#render` that several symbols share is marked as guessed in its hover card (use `#Class.method`). Callers matched by bare name, not by `Type.method`, are counted as "matched by name only".
 
 ## Install by hand
 

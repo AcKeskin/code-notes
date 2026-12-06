@@ -21,6 +21,11 @@ export interface CodeFile {
 	testsTotal?: number;
 	lastChange?: string;
 	commits?: number;
+	isTest?: boolean;
+	churn?: number;
+	fixCommits?: number;
+	authors?: number;
+	changesWith?: Array<{ file: string; together: number; share: number }>;
 }
 
 export interface CodeModule {
@@ -35,6 +40,8 @@ export interface Codemap {
 	entryPoints?: Array<{ rel: string; role?: string }>;
 	files: Record<string, CodeFile>;
 	modules?: Record<string, CodeModule>;
+	calls?: Array<{ file: string; caller: string; callee: string }>;
+	ambiguousImports?: { count: number; examples?: Array<{ from: string; target: string; candidates: string[] }> };
 }
 
 export function parseCodemap(text: string): Codemap {
@@ -58,7 +65,7 @@ export function findSymbol(file: CodeFile, anchor: string): CodeSymbol | undefin
 }
 
 export type Resolved =
-	| { status: "ok"; file: CodeFile; symbol?: CodeSymbol; line?: number }
+	| { status: "ok"; file: CodeFile; symbol?: CodeSymbol; line?: number; isGuess?: boolean }
 	| { status: "no-file" }
 	| { status: "no-symbol"; file: CodeFile };
 
@@ -72,7 +79,10 @@ export function resolve(map: Codemap, path: string, anchor?: string): Resolved {
 		return file.lines !== undefined && line > file.lines ? { status: "no-symbol", file } : { status: "ok", file, line };
 	}
 	const symbol = findSymbol(file, anchor);
-	return symbol ? { status: "ok", file, symbol, line: symbol.line } : { status: "no-symbol", file };
+	if (!symbol) return { status: "no-symbol", file };
+	// A bare name that several symbols share (overloads, same-named methods) is a guess.
+	const isGuess = !anchor.includes(".") && (file.symbols ?? []).filter((s) => s.name === anchor).length > 1;
+	return { status: "ok", file, symbol, line: symbol.line, isGuess };
 }
 
 /** Display name of a symbol: "Class.method" for methods. */

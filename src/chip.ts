@@ -8,6 +8,8 @@ export interface Host {
 	state(link: CodeLink): LinkState;
 	target(link: CodeLink): { file: CodeFile; symbol?: CodeSymbol } | undefined;
 	notesFor(repo: string, path: string): string[];
+	/** Extra hover rows: impact and how sure the match is. */
+	extraRows(link: CodeLink): Array<{ label: string; text: string }>;
 	open(link: CodeLink): void;
 }
 
@@ -58,7 +60,7 @@ function showCard(chip: HTMLElement, link: CodeLink, host: Host): void {
 	if (state !== "ok") card.createDiv({ cls: "code-notes-card-warn", text: STATE_TEXT[state] });
 	const target = host.target(link);
 	if (target) {
-		const rows = cardRows(target.file, target.symbol, host.notesFor(link.repo, link.path).length);
+		const rows = [...cardRows(target.file, target.symbol, host.notesFor(link.repo, link.path).length), ...host.extraRows(link)];
 		for (const row of rows) {
 			const r = card.createDiv({ cls: "code-notes-card-row" });
 			r.createSpan({ cls: "code-notes-card-label", text: row.label });

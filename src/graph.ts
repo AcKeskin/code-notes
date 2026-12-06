@@ -24,7 +24,7 @@ export interface LevelGraph {
 }
 
 /** The child of `folder` that holds `path`, or null when the path is outside it. */
-function childOf(folder: string, path: string): { id: string; isFolder: boolean } | null {
+export function childOf(folder: string, path: string): { id: string; isFolder: boolean } | null {
 	const prefix = folder ? `${folder}/` : "";
 	if (!path.startsWith(prefix)) return null;
 	const rest = path.slice(prefix.length);
