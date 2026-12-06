@@ -5,8 +5,10 @@ export interface MapNode {
 	id: string;
 	name: string;
 	isFolder: boolean;
-	/** Files inside (1 for a file). */
+	/** Files inside (1 for a file, 2+ for a merged header/source pair). */
 	count: number;
+	/** The files behind a file box: one, or a C/C++ header with its source. */
+	members?: string[];
 }
 
 export interface MapEdge {
@@ -21,6 +23,22 @@ export interface LevelGraph {
 	edges: MapEdge[];
 	/** Nodes left out past the cap. */
 	hidden: number;
+	/** Box id for every file under the folder. */
+	owner: Map<string, string>;
+}
+
+const C_SOURCE = /\.(c|cc|cpp|cxx|m|mm)$/i;
+const C_FAMILY = /\.(c|cc|cpp|cxx|m|mm|h|hh|hpp|hxx|inl)$/i;
+
+/** A C/C++ file and its header or source next to it (Foo.hpp + Foo.cpp), source first. Other files alone. */
+export function pairMembers(map: Codemap, path: string): string[] {
+	if (!C_FAMILY.test(path)) return [path];
+	const base = path.replace(C_FAMILY, "");
+	const dir = path.slice(0, path.lastIndexOf("/") + 1);
+	const members = Object.keys(map.files).filter(
+		(p) => p.startsWith(dir) && !p.slice(dir.length).includes("/") && C_FAMILY.test(p) && p.replace(C_FAMILY, "") === base,
+	);
+	return members.sort((a, b) => Number(C_SOURCE.test(b)) - Number(C_SOURCE.test(a)) || a.localeCompare(b));
 }
 
 /** The child of `folder` that holds `path`, or null when the path is outside it. */
@@ -39,10 +57,20 @@ export function levelGraph(map: Codemap, folder: string, cap = 40, keep?: string
 	for (const path of Object.keys(map.files)) {
 		const c = childOf(folder, path);
 		if (!c) continue;
+		if (!c.isFolder) {
+			const members = pairMembers(map, path);
+			const id = members[0];
+			owner.set(path, id);
+			if (nodes.has(id)) continue;
+			const name = id.slice(id.lastIndexOf("/") + 1);
+			const extras = members.slice(1).map((m) => m.slice(m.lastIndexOf(".")));
+			nodes.set(id, { id, name: extras.length ? `${name} + ${extras.join(" ")}` : name, isFolder: false, count: members.length, members });
+			continue;
+		}
 		owner.set(path, c.id);
 		const n = nodes.get(c.id);
 		if (n) n.count++;
-		else nodes.set(c.id, { id: c.id, name: c.id.slice(c.id.lastIndexOf("/") + 1), isFolder: c.isFolder, count: 1 });
+		else nodes.set(c.id, { id: c.id, name: c.id.slice(c.id.lastIndexOf("/") + 1), isFolder: true, count: 1 });
 	}
 	const weights = new Map<string, number>();
 	for (const [path, from] of owner) {
@@ -61,6 +89,7 @@ export function levelGraph(map: Codemap, folder: string, cap = 40, keep?: string
 		(a, b) => Number(b.isFolder) - Number(a.isFolder) || (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0) || a.name.localeCompare(b.name),
 	);
 	const kept = new Set(sorted.slice(0, cap).map((n) => n.id));
+	if (keep && owner.has(keep)) keep = owner.get(keep);
 	if (keep && nodes.has(keep) && !kept.has(keep)) {
 		kept.delete(sorted[cap - 1].id);
 		kept.add(keep);
@@ -70,7 +99,7 @@ export function levelGraph(map: Codemap, folder: string, cap = 40, keep?: string
 		const [from, to] = key.split("\n");
 		if (kept.has(from) && kept.has(to)) edges.push({ from, to, weight });
 	}
-	return { nodes: sorted.filter((n) => kept.has(n.id)), edges, hidden: Math.max(0, sorted.length - cap) };
+	return { nodes: sorted.filter((n) => kept.has(n.id)), edges, hidden: Math.max(0, sorted.length - cap), owner };
 }
 
 /**

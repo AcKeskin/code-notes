@@ -197,7 +197,7 @@
 	stroke: var(--interactive-accent);
 }
 .code-notes-map-line.is-dim {
-	opacity: 0.2;
+	opacity: 0.06;
 }
 .code-notes-map-box {
 	position: absolute;
@@ -450,4 +450,12 @@
 }
 .code-notes-impact-row .code-notes-impact-dir {
 	white-space: nowrap;
+}
+.code-notes-map-lines.is-busy .code-notes-map-line {
+	opacity: 0.35;
+}
+.code-notes-map-side .code-notes-card-title:not(:first-child) {
+	margin-top: 16px;
+	padding-top: 12px;
+	border-top: 1px solid var(--background-modifier-border);
 }

@@ -6,7 +6,7 @@ import { complete, linkItems } from "../src/complete";
 import { editorLink } from "../src/config";
 import { findCodeLinks, formatCodeLink, GEN_END, GEN_START, parseCodeLink } from "../src/link";
 import { mergeGenerated, moduleNoteName, renderAll } from "../src/moduleNotes";
-import { isBackEdge, layers, levelGraph } from "../src/graph";
+import { isBackEdge, layers, levelGraph, pairMembers } from "../src/graph";
 import { LinkIndex } from "../src/linkIndex";
 import { repoError, repoNameFrom } from "../src/repoForm";
 import { impactOf } from "../src/impact";
@@ -320,5 +320,24 @@ describe("repo form", () => {
 		expect(repoError("my flow", "D:\\x", [])).toContain("can't have spaces");
 		expect(repoError("flow", "D:\\x", ["flow"])).toContain("already called");
 		expect(repoError("flow", "D:\\x", ["deck"])).toBeNull();
+	});
+});
+
+describe("header and source pairs", () => {
+	const cpp: Codemap = {
+		files: {
+			"app/Decoder.hpp": { purpose: "H.264 decoder", importedBy: ["app/Decoder.cpp", "app/main.cpp"] },
+			"app/Decoder.cpp": { purpose: "Decoder", imports: ["app/Decoder.hpp"] },
+			"app/main.cpp": { imports: ["app/Decoder.hpp"] },
+			"app/Other.h": {},
+		},
+	};
+	it("merges Foo.hpp and Foo.cpp into one box", () => {
+		expect(pairMembers(cpp, "app/Decoder.hpp")).toEqual(["app/Decoder.cpp", "app/Decoder.hpp"]);
+		expect(pairMembers(cpp, "app/Other.h")).toEqual(["app/Other.h"]);
+		const g = levelGraph(cpp, "app");
+		expect(g.nodes.map((n) => n.name).sort()).toEqual(["Decoder.cpp + .hpp", "Other.h", "main.cpp"]);
+		expect(g.edges).toEqual([{ from: "app/main.cpp", to: "app/Decoder.cpp", weight: 1 }]);
+		expect(g.owner.get("app/Decoder.hpp")).toBe("app/Decoder.cpp");
 	});
 });

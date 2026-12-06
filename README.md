@@ -47,7 +47,8 @@ Turn on **Keep module notes up to date** in settings to rewrite them whenever a 
 
 **Open code map** (command or ribbon icon) shows one folder of a repo at a time: folders (double border) and files as boxes, with lines from a box to what it imports. Boxes that import others sit above them; dashed orange lines close a cycle. Boxes with no imports either way are listed below.
 
-- Click a box for its details and notes. Double-click a folder (or **Open folder**) to go in; the path on top goes back up.
+- A C/C++ header and its source (`Foo.hpp` + `Foo.cpp`) share one box.
+- Click a box for its details and notes; lines that don't touch it fade out. Double-click a folder (or **Open folder**) to go in; the path on top goes back up.
 - **Find file or symbol** jumps to a file's folder and selects it.
 - **Notes on map** shows how many notes link into each box.
 

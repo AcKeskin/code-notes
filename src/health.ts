@@ -77,7 +77,7 @@ export function heat(map: Codemap, nodes: MapNode[], metric: HeatMetric): Map<st
 	const paths = Object.keys(map.files);
 	const raw = new Map<string, number>();
 	for (const n of nodes) {
-		const files = n.isFolder ? paths.filter((p) => p.startsWith(`${n.id}/`)) : [n.id];
+		const files = n.isFolder ? paths.filter((p) => p.startsWith(`${n.id}/`)) : (n.members ?? [n.id]);
 		const sum = files.reduce((s, p) => s + fileValue(map, p, metric), 0);
 		raw.set(n.id, metric === "untested" ? sum / Math.max(1, files.length) : sum);
 	}

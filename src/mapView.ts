@@ -1,7 +1,7 @@
 import { ItemView, type WorkspaceLeaf } from "obsidian";
 import { symbolLabel } from "./codemap";
 import { renderFileDetail } from "./fileDetail";
-import { childOf, isBackEdge, layers, levelGraph, type MapEdge, type MapNode } from "./graph";
+import { isBackEdge, layers, levelGraph, type MapEdge, type MapNode, pairMembers } from "./graph";
 import { type CoChangeEdge, coChangeEdges, fileCycles, HEAT_LABEL, type HeatMetric, heat } from "./health";
 import { impactOf } from "./impact";
 import { umlGraph } from "./uml";
@@ -203,6 +203,8 @@ export class MapView extends ItemView {
 		const map = this.plugin.store.maps.get(this.repo);
 		if (!map) return;
 		const graph = levelGraph(map, this.folder, undefined, this.selected ?? undefined);
+		// A header picked in search sits in its source file's box.
+		if (this.selected) this.selected = graph.owner.get(this.selected) ?? this.selected;
 		if (!graph.nodes.length) {
 			canvas.createDiv({ cls: "code-notes-empty", text: "Nothing here." });
 			return;
@@ -244,13 +246,15 @@ export class MapView extends ItemView {
 		svg.setAttribute("width", String(width));
 		svg.setAttribute("height", String(height));
 		svg.classList.add("code-notes-map-lines");
+		// Many lines and nothing picked: draw them faint so the boxes stay readable.
+		svg.classList.toggle("is-busy", !this.selected && graph.edges.length > 25);
 		stage.appendChild(svg);
 		for (const e of graph.edges) this.drawEdge(svg, e, placed, rows);
 		if (this.showCoChange) {
 			const pairs = new Set(graph.edges.map((e) => (e.from < e.to ? `${e.from}\n${e.to}` : `${e.to}\n${e.from}`)));
 			const owner = (p: string) => {
-				const c = childOf(this.folder, p);
-				return c && placed.has(c.id) ? c.id : undefined;
+				const id = graph.owner.get(p);
+				return id && placed.has(id) ? id : undefined;
 			};
 			for (const c of coChangeEdges(map, owner, pairs)) this.drawCoChange(svg, c, placed);
 		}
@@ -263,14 +267,16 @@ export class MapView extends ItemView {
 		const cycles = fileCycles(map);
 		const impacted = new Set<string>();
 		if (this.selected && map.files[this.selected]) {
-			for (const f of impactOf(map, this.selected).files) {
-				const c = childOf(this.folder, f.path);
-				if (c) impacted.add(c.id);
+			for (const member of pairMembers(map, this.selected)) {
+				for (const f of impactOf(map, member).files) {
+					const id = graph.owner.get(f.path);
+					if (id) impacted.add(id);
+				}
 			}
 		}
 		const counts = this.plugin.index.countsFor(this.repo);
 		const notesIn = (n: MapNode) => {
-			if (!n.isFolder) return counts.get(n.id) ?? 0;
+			if (!n.isFolder) return (n.members ?? [n.id]).reduce((sum, m) => sum + (counts.get(m) ?? 0), 0);
 			let sum = 0;
 			for (const [p, c] of counts) if (p.startsWith(`${n.id}/`)) sum += c;
 			return sum;
@@ -283,13 +289,15 @@ export class MapView extends ItemView {
 			const h = heatOf.get(node.id) ?? 0;
 			el.setCssProps({ "--code-notes-x": `${x}px`, "--code-notes-y": `${top}px`, "--code-notes-heat": `${Math.round(h * 70)}%` });
 			el.toggleClass("has-heat", h > 0);
-			const inCycle = node.isFolder ? [...cycles.keys()].filter((p) => p.startsWith(`${node.id}/`)).length : cycles.has(node.id) ? 1 : 0;
+			const inCycle = node.isFolder ? [...cycles.keys()].filter((p) => p.startsWith(`${node.id}/`)).length : (node.members ?? [node.id]).some((m) => cycles.has(m)) ? 1 : 0;
 			const name = el.createDiv({ cls: "code-notes-map-name", text: node.isFolder ? `${node.name}/` : node.name });
 			if (inCycle) {
 				const mark = name.createSpan({ cls: "code-notes-cycle", text: " ⟲" });
 				mark.setAttribute("title", node.isFolder ? `${inCycle} files in an import cycle` : "In an import cycle");
 			}
-			const purpose = node.isFolder ? `${node.count} file${node.count === 1 ? "" : "s"}` : (map.files[node.id]?.purpose ?? "");
+			const purpose = node.isFolder
+				? `${node.count} file${node.count === 1 ? "" : "s"}`
+				: (node.members ?? [node.id]).map((m) => map.files[m]?.purpose ?? "").sort((a, b) => b.length - a.length)[0];
 			el.createDiv({ cls: "code-notes-map-sub", text: purpose });
 			const n = this.showNotes ? notesIn(node) : 0;
 			if (n) el.createSpan({ cls: "code-notes-badge code-notes-map-badge", text: String(n) });
@@ -355,16 +363,20 @@ export class MapView extends ItemView {
 			return;
 		}
 		const id = this.selected;
-		side.createDiv({ cls: "code-notes-card-title", text: id });
 		if (map.files[id]) {
-			const cycle = fileCycles(map).get(id);
-			if (cycle) {
-				const peers = [...fileCycles(map)].filter(([p, c]) => c === cycle && p !== id).map(([p]) => p);
-				side.createDiv({ cls: "code-notes-card-warn", text: `In an import cycle with ${peers.slice(0, 5).join(", ")}${peers.length > 5 ? " …" : ""}` });
+			const cycles = fileCycles(map);
+			for (const member of pairMembers(map, id)) {
+				side.createDiv({ cls: "code-notes-card-title", text: member });
+				const cycle = cycles.get(member);
+				if (cycle) {
+					const peers = [...cycles].filter(([p, c]) => c === cycle && p !== member).map(([p]) => p);
+					side.createDiv({ cls: "code-notes-card-warn", text: `In an import cycle with ${peers.slice(0, 5).join(", ")}${peers.length > 5 ? " …" : ""}` });
+				}
+				renderFileDetail(side, this.plugin, this.repo, member);
 			}
-			renderFileDetail(side, this.plugin, this.repo, id);
 			return;
 		}
+		side.createDiv({ cls: "code-notes-card-title", text: id });
 		const files = Object.keys(map.files).filter((p) => p.startsWith(`${id}/`));
 		const outside = (list: string[] | undefined) => (list ?? []).filter((p) => !p.startsWith(`${id}/`));
 		const uses = new Set(files.flatMap((p) => outside(map.files[p].imports)));
