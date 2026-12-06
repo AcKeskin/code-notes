@@ -1,0 +1,29 @@
+{
+	"name": "code-notes",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Obsidian plugin that ties notes to code, using contexture codemaps.",
+	"author": "Ali Can Keskin (https://github.com/AcKeskin)",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/AcKeskin/code-notes.git"
+	},
+	"main": "main.js",
+	"type": "module",
+	"scripts": {
+		"dev": "node esbuild.config.mjs",
+		"build": "tsc --noEmit && node esbuild.config.mjs production",
+		"test": "vitest run"
+	},
+	"devDependencies": {
+		"@codemirror/language": "^6.13.1",
+		"@codemirror/state": "^6.7.6",
+		"@codemirror/view": "^6.43.13",
+		"@types/node": "^26.6.11",
+		"esbuild": "^0.28.2",
+		"obsidian": "^1.16.0",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2"
+	}
+}
