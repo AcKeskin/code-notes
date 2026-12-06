@@ -42,7 +42,13 @@ export class CodeSuggest extends EditorSuggest<Completion> {
 	selectSuggestion(c: Completion): void {
 		const ctx = this.context;
 		if (!ctx) return;
-		ctx.editor.replaceRange(c.value, ctx.start, ctx.end);
-		ctx.editor.setCursor({ line: ctx.start.line, ch: ctx.start.ch + c.value.length });
+		const { editor, start, end } = ctx;
+		const line = editor.getLine(start.line);
+		const inline = line.slice(0, start.ch).endsWith("`code:");
+		const close = inline && line[end.ch] !== "`" ? "`" : "";
+		editor.replaceRange(c.value + close, start, end);
+		// After a symbol the link is done: step past the backtick. Otherwise stay inside to add #symbol.
+		const done = inline && c.value.includes("#");
+		editor.setCursor({ line: start.line, ch: start.ch + c.value.length + (done ? 1 : 0) });
 	}
 }
