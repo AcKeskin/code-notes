@@ -1,21 +1,34 @@
 # Code Notes
 
-An Obsidian plugin that ties notes to code. Link a note to a file or a function, see what that code does on hover, and see every note that talks about a file.
-
-It reads the codemap that [contexture](https://github.com/AcKeskin/contexture)'s `/update-codemap` writes (`.claude/codemap.json`). Desktop only, since repos live outside the vault.
+Tie your Obsidian notes to code. Link a note to a file, a class or a function, see what that code does on hover, and see every note that talks about a file. Plus module notes that keep themselves current and a small map of how your code fits together.
 
 A fully vibe-coded Obsidian plugin I made for myself, built with [contexture](https://github.com/AcKeskin/contexture).
 
-## Set up
+![Code links in a note, with a hover card and the code panel](https://raw.githubusercontent.com/AcKeskin/code-notes/main/docs/screens/note.png)
 
-1. Run `/update-codemap` in your repo, so it has `.claude/codemap.json`.
-2. In **Settings > Code Notes**, press **Add repo** and paste the repo folder. The name fills in from the folder; the dialog tells you if the codemap is there.
+## How it works
 
-The plugin reloads a codemap when it changes.
+Code Notes doesn't parse your code. It reads the codemap that contexture's `/update-codemap` writes into a repo (`.claude/codemap.json`): files, symbols, imports, tests and git history. When the codemap changes, the plugin reloads it, so chips, cards and maps stay current.
 
-## Link to code
+Desktop only, since your repos live outside the vault.
 
-Write the link as inline code:
+## Install
+
+**From Obsidian:** Settings > Community plugins > Browse, search for "Code Notes". (Once it's listed.)
+
+**By hand:** download `main.js`, `styles.css` and `manifest.json` from the [latest release](https://github.com/AcKeskin/code-notes/releases/latest) into `<vault>/.obsidian/plugins/code-notes/`, then turn it on in Settings > Community plugins.
+
+## Quick start
+
+1. In your repo, run `/update-codemap` (contexture) so it has `.claude/codemap.json`.
+2. In **Settings > Code Notes**, press **Add repo** and paste the repo folder. The dialog tells you if the codemap is there.
+3. In a note, type `` `code: `` and pick a file and symbol from the suggestions.
+
+## Features
+
+### Code links
+
+Write a link as inline code:
 
 ```md
 The deck model is `code:canvas-deck/src/deck.ts`.
@@ -23,55 +36,86 @@ Rendering starts in `code:canvas-deck/src/deck.ts#Deck.render`.
 See `code:canvas-deck/src/main.ts#42` for the line.
 ```
 
-- `#Name` is a function, class or other symbol. `#Class.method` is a method. `#42` is a line.
-- A `code:: canvas-deck/src/deck.ts` field line also counts (handy in Interactive Notes cards). It isn't shown as a chip.
-- Type `` `code: `` and pick the repo, file and symbol from the suggestions, or run **Insert code link** (fuzzy search over every file and symbol).
+- `#Name` is a function, class or other symbol, `#Class.method` a method, `#42` a line.
+- Links show as chips. **Hover** for what the file does, the symbol, what uses it, what it uses, its tests, its last change and how many notes link to it. **Click** to open it in your editor at that line (VS Code by default, any editor with a link scheme works).
+- **Insert code link** searches every file and symbol in your repos.
+- A red chip points at code that is gone. **List broken code links** finds them all.
+- A `code:: repo/path` field line counts too.
 
-Links show as chips. **Hover** for what the file does, its symbol, what uses it, what it uses, its tests, last change and how many notes link to it. **Click** to open the file in your editor at that line (VS Code by default; change the editor link in settings).
+### Code panel
 
-A chip with a red wavy line points at a file or symbol that is no longer in the codemap. A grey one means the repo's codemap didn't load. **List broken code links** (command) shows every broken link in the vault.
+A side panel with the repo's files as a tree and a badge for how many notes link to each. Click a file for its details, its notes, **Open in editor** and **New note**. **With notes** keeps only files you've written about.
 
-## Code panel
+### Module notes
 
-**Open code panel** (command or ribbon icon) shows the repo's files as a tree, with a badge for the number of notes linking to each file. Click a file for its details, the notes that link to it, **Open in editor** and **New note** (creates `Code notes/<repo>/<file>.md` with a link to it). **With notes** keeps only files that have notes.
+**Update module notes** writes one note per module: manifest, entry points, which modules it uses and is used by (linked to each other), its files and the notes about them. The generated part sits between `%% codemap:start %%` and `%% codemap:end %%`. Write your own text around it and updates leave it alone. Turn on **Keep module notes up to date** to rewrite them when a codemap changes.
 
-## Module notes
+### Code map
 
-**Update module notes** (command) writes one note per module of each repo into `Code notes/<repo>/modules/`: manifest, entry points, which modules it depends on and is used by (as links between module notes), its files (most used first, as code links) and the notes that link to its files.
+![Code map coloured by churn, with the impact of a change](https://raw.githubusercontent.com/AcKeskin/code-notes/main/docs/screens/map.png)
 
-The generated part sits between `%% codemap:start %%` and `%% codemap:end %%`. Write your own notes above or below it: an update only replaces the block. Links inside the block don't count as notes about a file.
+One folder at a time: folders and files as boxes, lines for imports, importers on top. Double-click a folder to go in.
 
-Turn on **Keep module notes up to date** in settings to rewrite them whenever a codemap changes.
-
-## Code map
-
-**Open code map** (command or ribbon icon) shows one folder of a repo at a time: folders (double border) and files as boxes, with lines from a box to what it imports. Boxes that import others sit above them; dashed orange lines close a cycle. Boxes with no imports either way are listed below.
-
-- A C/C++ header and its source (`Foo.hpp` + `Foo.cpp`) share one box.
-- Click a box for its details and notes; lines that don't touch it fade out. Double-click a folder (or **Open folder**) to go in; the path on top goes back up.
-- **Find file or symbol** jumps to a file's folder and selects it.
+- **If I change this:** every file that imports the picked file (directly or through others), the tests that reach it, and the notes that may go stale.
+- **Colour** by churn, size, commits or "no tests reach it" to spot hotspots.
+- **Health:** import cycles in red, and **Changes with** shows files that change together but don't import each other.
+- A C/C++ header and its source share one box.
 - **Notes on map** shows how many notes link into each box.
 
-- **If I change this** (in a file's details): every file that imports it, directly or through others, the tests that reach it, and the notes about those files that may go stale. Boxes it reaches get an orange dashed outline.
-- **Colour** boxes by churn, size, commits or "no tests reach it" to spot hotspots. Folders add up their files.
-- **Health:** red dashed lines close an import cycle, and ⟲ marks files (or folders holding files) in one. **Changes with** adds dotted blue lines between boxes whose files change in the same commits but don't import each other.
+### Classes (UML)
 
-**Classes (UML)** draws the classes under the current folder as a UML class diagram: stereotype («interface», «struct», «enum»), fields and method signatures with + - # visibility, static underlined, abstract in italics. Hollow triangle: extends (solid line) or implements (dashed). Filled diamond: owns. Arrow: uses (shown for the picked class). Classes outside the folder that they relate to show as dashed boxes. Double-click a class to open it in your editor. Needs class data in the codemap (contexture's tree-sitter deps).
+![UML class diagram of a folder](https://raw.githubusercontent.com/AcKeskin/code-notes/main/docs/screens/uml.png)
 
-It's kept small on purpose: one level at a time, up to 40 boxes.
+The classes under a folder as a UML class diagram: stereotypes, fields and methods with visibility, extends, implements, owns and uses. Needs class data in the codemap (contexture's tree-sitter deps: `npm install` in its `skills/update-codemap` folder, then `/update-codemap`).
 
-## Compare codemaps
+### Compare codemaps
 
-The first time a repo's codemap loads, the plugin keeps a copy (in its own folder, newest 10 per repo). **Save codemap snapshot** keeps another. **Compare codemap with a snapshot** writes a note `Code notes/<repo>/Changes since <time>.md`: new and removed files, files that grew or shrank, new and removed symbols.
+The plugin keeps a copy of each codemap when it first loads (newest 10 per repo). **Compare codemap with a snapshot** writes a note with new and removed files and symbols, and files that grew or shrank.
 
-## Exact or guessed
+### Exact or guessed
 
-Import lines come from imports the codemap resolved, so they're exact; imports that matched several files are left out (the map says how many). A link like `#render` that several symbols share is marked as guessed in its hover card (use `#Class.method`). Callers matched by bare name, not by `Type.method`, are counted as "matched by name only".
+Import lines are exact: they come from imports the codemap resolved. A link like `#render` that several symbols share is marked as a guess on its card (use `#Class.method`), and so are callers matched by name only.
 
-## Install by hand
+## Commands
 
-Build with `npm install` then `npm run build`, and copy `main.js`, `styles.css` and `manifest.json` into `<vault>/.obsidian/plugins/code-notes/`.
+| Command | What it does |
+| --- | --- |
+| Open code panel | File tree with notes per file |
+| Open code map | Folder map and UML view |
+| Insert code link | Search files and symbols, insert a link |
+| Update module notes | Write or refresh module notes |
+| Save codemap snapshot | Keep a copy of each codemap now |
+| Compare codemap with a snapshot | Write a note of what changed |
+| List broken code links | Every link to code that is gone |
+| Reload codemaps | Read all codemaps again |
 
-## Privacy
+## Files and network
 
-Reads the repo folders you add in settings (only their `.claude/codemap.json`). Clicking a chip opens an editor link (`vscode://…`). Nothing goes over the network.
+- **Reads outside your vault:** only `.claude/codemap.json` in the repo folders you add in settings. It watches that `.claude` folder to reload on change.
+- **Writes:** module notes and compare notes into your vault (default folder `Code notes`), and codemap snapshots into the plugin's own folder.
+- **Opens** an editor link (`vscode://…` by default) when you click a chip.
+- **No network.** Nothing leaves your computer.
+
+## Known limits
+
+- Desktop only.
+- Needs a contexture codemap. Without one, links show grey and there is nothing to map.
+- Line numbers and symbols are as fresh as the last `/update-codemap`.
+- The map shows up to 40 boxes per folder. It's meant to be small.
+
+## Development
+
+```sh
+npm install
+npm run dev     # watch build
+npm run build   # type check + production build
+npm test
+```
+
+Copy `main.js`, `styles.css` and `manifest.json` into a test vault's `.obsidian/plugins/code-notes/`.
+
+Releasing: bump the version in `manifest.json`, `package.json` and `versions.json`, and merge to `main`. A GitHub Action builds and publishes the release (tag = version, no "v").
+
+## License
+
+[MIT](LICENSE)
