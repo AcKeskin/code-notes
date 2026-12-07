@@ -4,7 +4,7 @@ Tie your Obsidian notes to code. Link a note to a file, a class or a function, s
 
 A fully vibe-coded Obsidian plugin I made for myself, built with [contexture](https://github.com/AcKeskin/contexture).
 
-![Code links in a note, with a hover card and the code panel](https://raw.githubusercontent.com/AcKeskin/code-notes/main/docs/screens/note.png)
+![Code links in a note, with a hover card and the code panel](docs/screens/note.png)
 
 ## How it works
 
@@ -52,7 +52,7 @@ A side panel with the repo's files as a tree and a badge for how many notes link
 
 ### Code map
 
-![Code map coloured by churn, with the impact of a change](https://raw.githubusercontent.com/AcKeskin/code-notes/main/docs/screens/map.png)
+![Code map coloured by churn, with the impact of a change](docs/screens/map.png)
 
 One folder at a time: folders and files as boxes, lines for imports, importers on top. Double-click a folder to go in.
 
@@ -64,7 +64,7 @@ One folder at a time: folders and files as boxes, lines for imports, importers o
 
 ### Classes (UML)
 
-![UML class diagram of a folder](https://raw.githubusercontent.com/AcKeskin/code-notes/main/docs/screens/uml.png)
+![UML class diagram of a folder](docs/screens/uml.png)
 
 The classes under a folder as a UML class diagram: stereotypes, fields and methods with visibility, extends, implements, owns and uses. Needs class data in the codemap (contexture's tree-sitter deps: `npm install` in its `skills/update-codemap` folder, then `/update-codemap`).
 
