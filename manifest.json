@@ -1,7 +1,7 @@
 {
   "id": "code-notes",
   "name": "Code Notes",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "minAppVersion": "1.7.2",
   "description": "Link notes to code: hover cards, a code panel with the notes for each file, and broken link checks. Reads contexture codemaps.",
   "author": "Ali Can Keskin",

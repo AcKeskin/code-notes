@@ -18,7 +18,7 @@
 }
 .code-notes-chip.is-broken {
 	color: var(--text-error);
-	text-decoration: line-through wavy;
+	text-decoration: line-through;
 }
 .code-notes-chip.is-unchecked {
 	color: var(--text-muted);
