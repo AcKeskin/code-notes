@@ -91,7 +91,8 @@ Import lines are exact: they come from imports the codemap resolved. A link like
 
 ## Files and network
 
-- **Reads outside your vault:** only `.claude/codemap.json` in the repo folders you add in settings. It watches that `.claude` folder to reload on change.
+- **Reads outside your vault:** uses Node's `fs` (desktop only) to read `.claude/codemap.json` in the repo folders you add in settings, and to check that file exists when you add a repo. It watches that `.claude` folder to reload on change. It never writes outside your vault and reads no other files there.
+- **Reads your vault:** lists all Markdown notes and reads them to find code links (for badges, backlinks and broken link checks).
 - **Writes:** module notes and compare notes into your vault (default folder `Code notes`), and codemap snapshots into the plugin's own folder.
 - **Opens** an editor link (`vscode://…` by default) when you click a chip.
 - **No network.** Nothing leaves your computer.

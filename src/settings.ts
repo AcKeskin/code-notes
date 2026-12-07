@@ -1,8 +1,29 @@
-import { type App, PluginSettingTab, Setting } from "obsidian";
+import { type App, PluginSettingTab, requireApiVersion, Setting, type SettingDefinitionItem } from "obsidian";
 import { DEFAULTS } from "./config";
 import type CodeNotes from "./main";
 import { RepoModal } from "./repoModal";
 import type { RepoConfig } from "./store";
+
+const REPOS = {
+	name: "Repos",
+	desc: "Repos with a contexture codemap (.claude/codemap.json). Link to them as code:<name>/path.",
+	empty: "No repos yet. Add one to start linking notes to code.",
+};
+const EDITOR_URL = {
+	name: "Editor link",
+	desc: "Opened when you click a code link. {path} and {line} are filled in. Cursor: cursor://file/{path}:{line}",
+};
+const NOTES_FOLDER = {
+	name: "Folder for new notes",
+	desc: "New note from the code panel goes in <folder>/<repo>/.",
+};
+const AUTO_MODULE_NOTES = {
+	name: "Keep module notes up to date",
+	desc: "Rewrite the generated part of module notes (<folder>/<repo>/modules/) whenever a codemap changes. Your own text outside the block stays.",
+};
+
+/** Obsidian 1.13+ renders getSettingDefinitions(); older versions call display(). */
+const DECLARATIVE = requireApiVersion("1.13.0");
 
 export class SettingsTab extends PluginSettingTab {
 	constructor(
@@ -12,16 +33,49 @@ export class SettingsTab extends PluginSettingTab {
 		super(app, plugin);
 	}
 
-	private editRepo(repo: RepoConfig | null): void {
+	getSettingDefinitions(): SettingDefinitionItem[] {
 		const s = this.plugin.settings;
-		const others = s.repos.filter((r) => r !== repo).map((r) => r.name);
-		new RepoModal(this.app, repo, others, (next) => {
-			if (repo) Object.assign(repo, next);
-			else s.repos.push(next);
-			void this.plugin.saveRepos().then(() => this.display());
-		}).open();
+		return [
+			{
+				type: "list",
+				heading: REPOS.name,
+				emptyState: REPOS.empty,
+				addItem: { name: "Add repo", action: () => this.editRepo(null) },
+				onDelete: (i) => void this.removeRepo(s.repos[i]),
+				items: s.repos.map((repo) => ({
+					name: repo.name,
+					render: (row: Setting) => this.renderRepo(row, repo, false),
+				})),
+			},
+			{
+				type: "group",
+				heading: "Other",
+				items: [
+					{ ...EDITOR_URL, control: { type: "text", key: "editorUrl", placeholder: DEFAULTS.editorUrl } },
+					{ ...NOTES_FOLDER, control: { type: "text", key: "notesFolder", placeholder: DEFAULTS.notesFolder } },
+					{ ...AUTO_MODULE_NOTES, control: { type: "toggle", key: "autoModuleNotes" } },
+				],
+			},
+		];
 	}
 
+	getControlValue(key: string): unknown {
+		const s = this.plugin.settings;
+		if (key === "editorUrl") return s.editorUrl;
+		if (key === "notesFolder") return s.notesFolder;
+		if (key === "autoModuleNotes") return s.autoModuleNotes;
+		return undefined;
+	}
+
+	async setControlValue(key: string, value: unknown): Promise<void> {
+		const s = this.plugin.settings;
+		if (key === "editorUrl") s.editorUrl = String(value).trim() || DEFAULTS.editorUrl;
+		else if (key === "notesFolder") s.notesFolder = String(value).trim() || DEFAULTS.notesFolder;
+		else if (key === "autoModuleNotes") s.autoModuleNotes = value === true;
+		await this.plugin.saveSettings();
+	}
+
+	/** Fallback for Obsidian before 1.13. */
 	display(): void {
 		const { containerEl } = this;
 		containerEl.empty();
@@ -29,56 +83,21 @@ export class SettingsTab extends PluginSettingTab {
 		const save = () => void this.plugin.saveSettings();
 
 		new Setting(containerEl)
-			.setName("Repos")
-			.setDesc("Repos with a contexture codemap (.claude/codemap.json). Link to them as code:<name>/path.")
+			.setName(REPOS.name)
+			.setDesc(REPOS.desc)
 			.setHeading()
 			.addButton((b) => b.setButtonText("Add repo").setCta().onClick(() => this.editRepo(null)));
 
 		if (!s.repos.length) {
-			containerEl.createDiv({ cls: "code-notes-empty code-notes-repo-empty", text: "No repos yet. Add one to start linking notes to code." });
+			containerEl.createDiv({ cls: "code-notes-empty code-notes-repo-empty", text: REPOS.empty });
 		}
-		for (const repo of s.repos) {
-			const row = new Setting(containerEl).setName(repo.name);
-			row.settingEl.addClass("code-notes-repo-row");
-			const desc = row.descEl;
-			desc.createDiv({ cls: "code-notes-repo-path", text: repo.folder });
-			const err = this.plugin.store.errors.get(repo.name);
-			const map = this.plugin.store.maps.get(repo.name);
-			if (map) {
-				desc.createDiv({
-					cls: "code-notes-status-ok",
-					text: `${Object.keys(map.files).length} files · codemap from ${map.updated ?? "unknown date"}`,
-				});
-			} else if (err) {
-				desc.createDiv({ cls: "code-notes-status-warn", text: err });
-			}
-			row.addExtraButton((b) =>
-				b
-					.setIcon("refresh-cw")
-					.setTooltip("Reload codemap")
-					.onClick(async () => {
-						await this.plugin.saveRepos();
-						this.display();
-					}),
-			);
-			row.addExtraButton((b) => b.setIcon("pencil").setTooltip("Edit").onClick(() => this.editRepo(repo)));
-			row.addExtraButton((b) =>
-				b
-					.setIcon("trash")
-					.setTooltip("Remove")
-					.onClick(async () => {
-						s.repos = s.repos.filter((r) => r !== repo);
-						await this.plugin.saveRepos();
-						this.display();
-					}),
-			);
-		}
+		for (const repo of s.repos) this.renderRepo(new Setting(containerEl), repo, true);
 
 		new Setting(containerEl).setName("Other").setHeading();
 
 		new Setting(containerEl)
-			.setName("Editor link")
-			.setDesc("Opened when you click a code link. {path} and {line} are filled in. Cursor: cursor://file/{path}:{line}")
+			.setName(EDITOR_URL.name)
+			.setDesc(EDITOR_URL.desc)
 			.addText((t) =>
 				t
 					.setPlaceholder(DEFAULTS.editorUrl)
@@ -90,8 +109,8 @@ export class SettingsTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("Folder for new notes")
-			.setDesc("New note from the code panel goes in <folder>/<repo>/.")
+			.setName(NOTES_FOLDER.name)
+			.setDesc(NOTES_FOLDER.desc)
 			.addText((t) =>
 				t
 					.setPlaceholder(DEFAULTS.notesFolder)
@@ -103,13 +122,68 @@ export class SettingsTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("Keep module notes up to date")
-			.setDesc("Rewrite the generated part of module notes (<folder>/<repo>/modules/) whenever a codemap changes. Your own text outside the block stays.")
+			.setName(AUTO_MODULE_NOTES.name)
+			.setDesc(AUTO_MODULE_NOTES.desc)
 			.addToggle((t) =>
 				t.setValue(s.autoModuleNotes).onChange((v) => {
 					s.autoModuleNotes = v;
 					save();
 				}),
 			);
+	}
+
+	/** One repo row: folder, codemap status, reload, edit and (old Obsidian only) remove. */
+	private renderRepo(row: Setting, repo: RepoConfig, withRemove: boolean): void {
+		row.setName(repo.name);
+		row.settingEl.addClass("code-notes-repo-row");
+		const desc = row.descEl;
+		desc.empty();
+		desc.createDiv({ cls: "code-notes-repo-path", text: repo.folder });
+		const err = this.plugin.store.errors.get(repo.name);
+		const map = this.plugin.store.maps.get(repo.name);
+		if (map) {
+			desc.createDiv({
+				cls: "code-notes-status-ok",
+				text: `${Object.keys(map.files).length} files · codemap from ${map.updated ?? "unknown date"}`,
+			});
+		} else if (err) {
+			desc.createDiv({ cls: "code-notes-status-warn", text: err });
+		}
+		row.addExtraButton((b) =>
+			b
+				.setIcon("refresh-cw")
+				.setTooltip("Reload codemap")
+				.onClick(async () => {
+					await this.plugin.saveRepos();
+					this.refresh();
+				}),
+		);
+		row.addExtraButton((b) => b.setIcon("pencil").setTooltip("Edit").onClick(() => this.editRepo(repo)));
+		if (withRemove) {
+			row.addExtraButton((b) => b.setIcon("trash").setTooltip("Remove").onClick(() => void this.removeRepo(repo)));
+		}
+	}
+
+	private editRepo(repo: RepoConfig | null): void {
+		const s = this.plugin.settings;
+		const others = s.repos.filter((r) => r !== repo).map((r) => r.name);
+		new RepoModal(this.app, repo, others, (next) => {
+			if (repo) Object.assign(repo, next);
+			else s.repos.push(next);
+			void this.plugin.saveRepos().then(() => this.refresh());
+		}).open();
+	}
+
+	private async removeRepo(repo: RepoConfig | undefined): Promise<void> {
+		if (!repo) return;
+		const s = this.plugin.settings;
+		s.repos = s.repos.filter((r) => r !== repo);
+		await this.plugin.saveRepos();
+		this.refresh();
+	}
+
+	private refresh(): void {
+		if (DECLARATIVE) this.update();
+		else this.display();
 	}
 }
