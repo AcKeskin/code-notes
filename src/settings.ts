@@ -22,9 +22,6 @@ const AUTO_MODULE_NOTES = {
 	desc: "Rewrite the generated part of module notes (<folder>/<repo>/modules/) whenever a codemap changes. Your own text outside the block stays.",
 };
 
-/** Obsidian 1.13+ renders getSettingDefinitions(); older versions call display(). */
-const DECLARATIVE = requireApiVersion("1.13.0");
-
 export class SettingsTab extends PluginSettingTab {
 	constructor(
 		app: App,
@@ -183,7 +180,8 @@ export class SettingsTab extends PluginSettingTab {
 	}
 
 	private refresh(): void {
-		if (DECLARATIVE) this.update();
+		// Obsidian 1.13+ renders getSettingDefinitions(); older versions call display().
+		if (requireApiVersion("1.13.0")) this.update();
 		else this.display();
 	}
 }
