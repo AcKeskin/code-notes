@@ -16,7 +16,7 @@ export class CodemapStore {
 	readonly errors = new Map<string, string>();
 	private repos: RepoConfig[] = [];
 	private watchers: FSWatcher[] = [];
-	private timers = new Map<string, ReturnType<typeof setTimeout>>();
+	private timers = new Map<string, number>();
 
 	constructor(private onChange: () => void) {}
 
@@ -41,7 +41,7 @@ export class CodemapStore {
 	close(): void {
 		for (const w of this.watchers) w.close();
 		this.watchers = [];
-		for (const t of this.timers.values()) clearTimeout(t);
+		for (const t of this.timers.values()) window.clearTimeout(t);
 		this.timers.clear();
 	}
 
@@ -66,10 +66,10 @@ export class CodemapStore {
 			const w = watch(join(repo.folder, ".claude"), (_event, name) => {
 				if (name && String(name) !== "codemap.json") return;
 				const prev = this.timers.get(repo.name);
-				if (prev) clearTimeout(prev);
+				if (prev) window.clearTimeout(prev);
 				this.timers.set(
 					repo.name,
-					setTimeout(() => {
+					window.setTimeout(() => {
 						this.timers.delete(repo.name);
 						void this.loadOne(repo).then(() => this.onChange());
 					}, DEBOUNCE_MS),
