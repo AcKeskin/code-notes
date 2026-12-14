@@ -35,6 +35,7 @@ export interface CodeModule {
 }
 
 export interface Codemap {
+	version?: number;
 	project?: string;
 	updated?: string;
 	entryPoints?: Array<{ rel: string; role?: string }>;
@@ -42,6 +43,19 @@ export interface Codemap {
 	modules?: Record<string, CodeModule>;
 	calls?: Array<{ file: string; caller: string; callee: string }>;
 	ambiguousImports?: { count: number; examples?: Array<{ from: string; target: string; candidates: string[] }> };
+}
+
+/** The codemap.json version this plugin reads. */
+export const CODEMAP_VERSION = 1;
+
+/** A warning when the codemap was written in a layout this plugin doesn't know. */
+export function versionWarning(map: Codemap): string | undefined {
+	const v = map.version;
+	if (v === undefined || v === CODEMAP_VERSION) return undefined;
+	if (typeof v === "number" && v > CODEMAP_VERSION) {
+		return `Codemap is version ${v}, Code Notes reads version ${CODEMAP_VERSION}. Update Code Notes; some details may be missing or wrong.`;
+	}
+	return `Codemap version ${String(v)} is not one Code Notes knows (reads version ${CODEMAP_VERSION}). Regenerate the codemap.`;
 }
 
 export function parseCodemap(text: string): Codemap {

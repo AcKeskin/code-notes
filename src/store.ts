@@ -1,7 +1,7 @@
 import { type FSWatcher, watch } from "fs";
 import { readFile } from "fs/promises";
 import { join } from "path";
-import { type Codemap, parseCodemap } from "./codemap";
+import { type Codemap, parseCodemap, versionWarning } from "./codemap";
 
 export interface RepoConfig {
 	name: string;
@@ -14,6 +14,8 @@ const DEBOUNCE_MS = 300;
 export class CodemapStore {
 	readonly maps = new Map<string, Codemap>();
 	readonly errors = new Map<string, string>();
+	/** Codemaps that loaded but are in a version this plugin doesn't know. */
+	readonly warnings = new Map<string, string>();
 	private repos: RepoConfig[] = [];
 	private watchers: FSWatcher[] = [];
 	private timers = new Map<string, number>();
@@ -33,6 +35,7 @@ export class CodemapStore {
 		this.repos = repos.filter((r) => r.name && r.folder);
 		this.maps.clear();
 		this.errors.clear();
+		this.warnings.clear();
 		await Promise.all(this.repos.map((r) => this.loadOne(r)));
 		for (const r of this.repos) this.watchRepo(r);
 		this.onChange();
@@ -48,14 +51,19 @@ export class CodemapStore {
 	private async loadOne(repo: RepoConfig): Promise<void> {
 		try {
 			const text = await readFile(join(repo.folder, ".claude", "codemap.json"), "utf8");
-			this.maps.set(repo.name, parseCodemap(text));
+			const map = parseCodemap(text);
+			this.maps.set(repo.name, map);
 			this.errors.delete(repo.name);
+			const warning = versionWarning(map);
+			if (warning) this.warnings.set(repo.name, warning);
+			else this.warnings.delete(repo.name);
 		} catch (e) {
 			this.maps.delete(repo.name);
+			this.warnings.delete(repo.name);
 			const code = (e as NodeJS.ErrnoException).code;
 			this.errors.set(
 				repo.name,
-				code === "ENOENT" ? "No .claude/codemap.json. Run /update-codemap in the repo." : String((e as Error).message),
+				code === "ENOENT" ? "No .claude/codemap.json. Use Generate codemap, or run /update-codemap in the repo." : String((e as Error).message),
 			);
 		}
 	}

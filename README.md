@@ -20,11 +20,21 @@ Desktop only, since your repos live outside the vault.
 
 ## Quick start
 
-1. In your repo, run `/update-codemap` (contexture) so it has `.claude/codemap.json`.
-2. In **Settings > Code Notes**, press **Add repo** and paste the repo folder. The dialog tells you if the codemap is there.
+1. In **Settings > Code Notes**, press **Add repo** and paste the repo folder. The dialog tells you if the codemap is there.
+2. No codemap yet? Run **Generate codemap** (or `/update-codemap` in Claude Code). It writes `.claude/codemap.json` into the repo.
 3. In a note, type `` `code: `` and pick a file and symbol from the suggestions.
 
 ## Features
+
+### Generate codemap
+
+**Generate codemap** (command, or the play button on a repo in settings) runs contexture's `codemap.mjs` on the repo with Node, the same as `/update-codemap`, then reloads. It finds the newest `codemap.mjs` of an installed contexture under `~/.claude/plugins`. Set **Codemap script** in settings to use another one (for example a `claude-config` checkout), and **Node command** if Obsidian can't find `node`.
+
+Needs [Node.js](https://nodejs.org) and contexture installed. Class data needs contexture's tree-sitter deps (see Classes below).
+
+### Version check
+
+If a repo's codemap is in a newer layout than Code Notes reads, you get a notice and a warning on the repo in settings. Update Code Notes, or regenerate the codemap.
 
 ### Code links
 
@@ -87,6 +97,7 @@ Import lines are exact: they come from imports the codemap resolved. A link like
 | Save codemap snapshot | Keep a copy of each codemap now |
 | Compare codemap with a snapshot | Write a note of what changed |
 | List broken code links | Every link to code that is gone |
+| Generate codemap | Run contexture's codemap.mjs on a repo |
 | Reload codemaps | Read all codemaps again |
 
 ## Files and network
@@ -94,13 +105,14 @@ Import lines are exact: they come from imports the codemap resolved. A link like
 - **Reads outside your vault:** uses Node's `fs` (desktop only) to read `.claude/codemap.json` in the repo folders you add in settings, and to check that file exists when you add a repo. It watches that `.claude` folder to reload on change. It never writes outside your vault and reads no other files there.
 - **Reads your vault:** lists all Markdown notes and reads them to find code links (for badges, backlinks and broken link checks).
 - **Writes:** module notes and compare notes into your vault (default folder `Code notes`), and codemap snapshots into the plugin's own folder.
+- **Runs** `node <codemap.mjs> --root <repo>` only when you use Generate codemap. It reads `~/.claude/plugins` to find the script.
 - **Opens** an editor link (`vscode://…` by default) when you click a chip.
 - **No network.** Nothing leaves your computer.
 
 ## Known limits
 
 - Desktop only.
-- Needs a contexture codemap. Without one, links show grey and there is nothing to map.
+- Needs a contexture codemap. Without one, links show grey and there is nothing to map. Generate codemap needs contexture and Node.js installed.
 - Line numbers and symbols are as fresh as the last `/update-codemap`.
 - The map shows up to 40 boxes per folder. It's meant to be small.
 
