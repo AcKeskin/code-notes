@@ -1,3 +1,5 @@
+import { existsSync } from "fs";
+import { homedir } from "os";
 import { join } from "path";
 import { Notice, normalizePath, Plugin, TFile, TFolder } from "obsidian";
 import { BrokenModal } from "./brokenModal";
@@ -9,15 +11,17 @@ import { DEFAULTS, editorLink, type Settings } from "./config";
 import { linkItems } from "./complete";
 import { InsertModal } from "./insertModal";
 import { type CodeLink, findCodeLinks, formatCodeLink, parseCodeLink } from "./link";
+import { findScript, runGenerator } from "./generate";
 import { impactOf } from "./impact";
 import { LinkIndex } from "./linkIndex";
 import { MAP_TYPE, MapView } from "./mapView";
 import { mergeGenerated, moduleNoteName, renderAll } from "./moduleNotes";
 import { livePreview } from "./livePreview";
 import { CodePanel, PANEL_TYPE } from "./panel";
+import { RepoPicker } from "./repoPicker";
 import { SettingsTab } from "./settings";
 import { type Snapshot, SnapshotPicker, SnapshotStore } from "./snapshots";
-import { CodemapStore } from "./store";
+import { CodemapStore, type RepoConfig } from "./store";
 import { CodeSuggest } from "./suggest";
 
 export default class CodeNotes extends Plugin {
@@ -99,6 +103,7 @@ export default class CodeNotes extends Plugin {
 		this.addCommand({ id: "save-snapshot", name: "Save codemap snapshot", callback: () => void this.saveSnapshots() });
 		this.addCommand({ id: "compare-snapshot", name: "Compare codemap with a snapshot", callback: () => void this.pickSnapshot() });
 		this.addCommand({ id: "broken-links", name: "List broken code links", callback: () => this.showBroken() });
+		this.addCommand({ id: "generate-codemap", name: "Generate codemap", callback: () => this.pickRepoToGenerate() });
 		this.addCommand({
 			id: "reload",
 			name: "Reload codemaps",
@@ -151,11 +156,62 @@ export default class CodeNotes extends Plugin {
 	}
 
 	private refresh(): void {
+		this.showVersionWarnings();
 		if (this.settings.autoModuleNotes) void this.updateModuleNotes(false);
 		void this.baselineSnapshots();
 		updateAllChips(this.host);
 		this.app.workspace.getLeavesOfType(PANEL_TYPE).forEach((l) => (l.view as CodePanel).render());
 		this.renderMaps();
+	}
+
+	private warned = new Set<string>();
+
+	/** Each version warning once per session, so a watched codemap doesn't repeat it on every write. */
+	private showVersionWarnings(): void {
+		for (const [repo, warning] of this.store.warnings) {
+			const key = `${repo}\n${warning}`;
+			if (this.warned.has(key)) continue;
+			this.warned.add(key);
+			new Notice(`${repo}: ${warning}`, 10000);
+		}
+	}
+
+	private pickRepoToGenerate(): void {
+		const repos = this.settings.repos;
+		if (!repos.length) new Notice("No repos yet. Add one in Code Notes settings.");
+		else if (repos.length === 1) void this.generateCodemap(repos[0]);
+		else new RepoPicker(this.app, repos, (r) => void this.generateCodemap(r)).open();
+	}
+
+	private generating = new Set<string>();
+
+	/** Runs contexture's codemap.mjs on the repo, then reloads codemaps. */
+	async generateCodemap(repo: RepoConfig): Promise<void> {
+		if (this.generating.has(repo.name)) {
+			new Notice(`The codemap for ${repo.name} is already being generated.`);
+			return;
+		}
+		if (!existsSync(repo.folder)) {
+			new Notice(`Folder not found: ${repo.folder}`);
+			return;
+		}
+		const found = findScript(this.settings.codemapScript.trim(), homedir());
+		if ("error" in found) {
+			new Notice(found.error, 10000);
+			return;
+		}
+		this.generating.add(repo.name);
+		const progress = new Notice(`Generating the codemap for ${repo.name}…`, 0);
+		try {
+			await runGenerator(this.settings.nodePath.trim() || DEFAULTS.nodePath, found.path, repo.folder);
+			await this.store.load(this.settings.repos);
+			new Notice(`Codemap for ${repo.name} is ready`);
+		} catch (e) {
+			new Notice(`Codemap for ${repo.name} failed: ${(e as Error).message}`, 10000);
+		} finally {
+			progress.hide();
+			this.generating.delete(repo.name);
+		}
 	}
 
 	private renderMaps(): void {

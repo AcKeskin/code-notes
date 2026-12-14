@@ -8,6 +8,10 @@ export interface Settings {
 	notesFolder: string;
 	/** Rewrite module notes whenever a codemap changes. */
 	autoModuleNotes: boolean;
+	/** contexture's codemap.mjs. Empty: find it under ~/.claude/plugins. */
+	codemapScript: string;
+	/** Node command that runs codemap.mjs. */
+	nodePath: string;
 }
 
 export const DEFAULTS: Settings = {
@@ -15,6 +19,8 @@ export const DEFAULTS: Settings = {
 	editorUrl: "vscode://file/{path}:{line}",
 	notesFolder: "Code notes",
 	autoModuleNotes: false,
+	codemapScript: "",
+	nodePath: "node",
 };
 
 export function editorLink(template: string, absPath: string, line: number | undefined): string {

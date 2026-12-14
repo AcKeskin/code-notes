@@ -22,6 +22,15 @@ const AUTO_MODULE_NOTES = {
 	desc: "Rewrite the generated part of module notes (<folder>/<repo>/modules/) whenever a codemap changes. Your own text outside the block stays.",
 };
 
+const CODEMAP_SCRIPT = {
+	name: "Codemap script",
+	desc: "contexture's skills/update-codemap/codemap.mjs, run by Generate codemap. Leave empty to use the newest one under ~/.claude/plugins.",
+};
+const NODE_PATH = {
+	name: "Node command",
+	desc: "Runs the codemap script. Use a full path if Obsidian can't find node.",
+};
+
 export class SettingsTab extends PluginSettingTab {
 	constructor(
 		app: App,
@@ -53,6 +62,14 @@ export class SettingsTab extends PluginSettingTab {
 					{ ...AUTO_MODULE_NOTES, control: { type: "toggle", key: "autoModuleNotes" } },
 				],
 			},
+			{
+				type: "group",
+				heading: "Generate codemap",
+				items: [
+					{ ...CODEMAP_SCRIPT, control: { type: "text", key: "codemapScript", placeholder: "Find it under ~/.claude/plugins" } },
+					{ ...NODE_PATH, control: { type: "text", key: "nodePath", placeholder: DEFAULTS.nodePath } },
+				],
+			},
 		];
 	}
 
@@ -61,6 +78,8 @@ export class SettingsTab extends PluginSettingTab {
 		if (key === "editorUrl") return s.editorUrl;
 		if (key === "notesFolder") return s.notesFolder;
 		if (key === "autoModuleNotes") return s.autoModuleNotes;
+		if (key === "codemapScript") return s.codemapScript;
+		if (key === "nodePath") return s.nodePath;
 		return undefined;
 	}
 
@@ -69,6 +88,8 @@ export class SettingsTab extends PluginSettingTab {
 		if (key === "editorUrl") s.editorUrl = String(value).trim() || DEFAULTS.editorUrl;
 		else if (key === "notesFolder") s.notesFolder = String(value).trim() || DEFAULTS.notesFolder;
 		else if (key === "autoModuleNotes") s.autoModuleNotes = value === true;
+		else if (key === "codemapScript") s.codemapScript = String(value).trim();
+		else if (key === "nodePath") s.nodePath = String(value).trim() || DEFAULTS.nodePath;
 		await this.plugin.saveSettings();
 	}
 
@@ -127,6 +148,34 @@ export class SettingsTab extends PluginSettingTab {
 					save();
 				}),
 			);
+
+		new Setting(containerEl).setName("Generate codemap").setHeading();
+
+		new Setting(containerEl)
+			.setName(CODEMAP_SCRIPT.name)
+			.setDesc(CODEMAP_SCRIPT.desc)
+			.addText((t) => {
+				t.setPlaceholder("Find it under ~/.claude/plugins")
+					.setValue(s.codemapScript)
+					.onChange((v) => {
+						s.codemapScript = v.trim();
+						save();
+					});
+				t.inputEl.addClass("code-notes-wide-input");
+			});
+
+		new Setting(containerEl)
+			.setName(NODE_PATH.name)
+			.setDesc(NODE_PATH.desc)
+			.addText((t) =>
+				t
+					.setPlaceholder(DEFAULTS.nodePath)
+					.setValue(s.nodePath)
+					.onChange((v) => {
+						s.nodePath = v.trim() || DEFAULTS.nodePath;
+						save();
+					}),
+			);
 	}
 
 	/** One repo row: folder, codemap status, reload, edit and (old Obsidian only) remove. */
@@ -146,6 +195,17 @@ export class SettingsTab extends PluginSettingTab {
 		} else if (err) {
 			desc.createDiv({ cls: "code-notes-status-warn", text: err });
 		}
+		const warning = this.plugin.store.warnings.get(repo.name);
+		if (warning) desc.createDiv({ cls: "code-notes-status-warn", text: warning });
+		row.addExtraButton((b) =>
+			b
+				.setIcon("play")
+				.setTooltip("Generate codemap")
+				.onClick(async () => {
+					await this.plugin.generateCodemap(repo);
+					this.refresh();
+				}),
+		);
 		row.addExtraButton((b) =>
 			b
 				.setIcon("refresh-cw")

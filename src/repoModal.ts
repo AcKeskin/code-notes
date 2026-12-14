@@ -80,7 +80,7 @@ export class RepoModal extends Modal {
 			if (!existsSync(this.folder)) {
 				status.createDiv({ cls: "code-notes-status-bad", text: "Folder not found." });
 			} else if (!existsSync(join(this.folder, ".claude", "codemap.json"))) {
-				status.createDiv({ cls: "code-notes-status-warn", text: "No codemap yet. Run /update-codemap in this repo; it loads by itself after that." });
+				status.createDiv({ cls: "code-notes-status-warn", text: "No codemap yet. After adding, use Generate codemap (or /update-codemap in the repo); it loads by itself after that." });
 			} else {
 				status.createDiv({ cls: "code-notes-status-ok", text: "Codemap found." });
 			}
