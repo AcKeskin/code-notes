@@ -95,6 +95,10 @@ export class SettingsTab extends PluginSettingTab {
 
 	/** Fallback for Obsidian before 1.13. */
 	display(): void {
+		this.renderLegacy();
+	}
+
+	private renderLegacy(): void {
 		const { containerEl } = this;
 		containerEl.empty();
 		const s = this.plugin.settings;
@@ -240,8 +244,8 @@ export class SettingsTab extends PluginSettingTab {
 	}
 
 	private refresh(): void {
-		// Obsidian 1.13+ renders getSettingDefinitions(); older versions call display().
+		// Obsidian 1.13+ renders getSettingDefinitions(); older versions use renderLegacy().
 		if (requireApiVersion("1.13.0")) this.update();
-		else this.display();
+		else this.renderLegacy();
 	}
 }

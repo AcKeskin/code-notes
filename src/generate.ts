@@ -69,7 +69,7 @@ export function runGenerator(node: string, script: string, folder: string): Prom
 			{ cwd: folder, timeout: TIMEOUT_MS, windowsHide: true, maxBuffer: 16 * 1024 * 1024 },
 			(err, _stdout, stderr) => {
 				if (!err) return resolve();
-				reject(new Error(generatorError(node, err as NodeJS.ErrnoException & { killed?: boolean }, String(stderr))));
+				reject(new Error(generatorError(node, err, String(stderr))));
 			},
 		);
 	});
