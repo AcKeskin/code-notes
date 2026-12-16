@@ -145,11 +145,11 @@ export function drawUml(canvas: HTMLElement, graph: UmlGraph, h: UmlHandlers, lo
 
 /** A short sample line of one relation kind, for the legend. Uses the markers of the diagram drawn next to it. */
 export function legendLine(kind: UmlEdge["kind"]): SVGSVGElement {
-	const svg = document.createElementNS(SVG, "svg");
+	const svg = activeDocument.createElementNS(SVG, "svg");
 	svg.setAttribute("width", "40");
 	svg.setAttribute("height", "14");
 	svg.classList.add("code-notes-map-lines", "is-uml", "code-notes-legend-line");
-	const path = document.createElementNS(SVG, "path");
+	const path = activeDocument.createElementNS(SVG, "path");
 	path.setAttribute("d", kind === "owns" ? "M4,7 H38" : "M2,7 H36");
 	path.classList.add("code-notes-map-line", `is-${kind}`);
 	setMarker(path, kind);
