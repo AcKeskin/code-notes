@@ -12,7 +12,8 @@ import { repoError, repoNameFrom } from "../src/repoForm";
 import { impactOf } from "../src/impact";
 import { coChangeEdges, fileCycles, heat } from "../src/health";
 import { diffMaps, diffNote } from "../src/compare";
-import { type CodeClass, umlBox, umlGraph } from "../src/uml";
+import { type CodeClass, isTestClass, umlBox, umlGraph } from "../src/uml";
+import { laneOf } from "../src/umlDraw";
 import { buildTree, folderNoteCount } from "../src/tree";
 
 const map: Codemap = {
@@ -248,6 +249,33 @@ describe("uml", () => {
 		expect(box.sections[0][0].text).toBe("- c: Point");
 		expect(box.sections[1][0]).toEqual({ text: "+ area(k: number): number", isStatic: true, isAbstract: undefined });
 		expect(umlBox((u as unknown as { classes: CodeClass[] }).classes[0]).stereotype).toBe("«interface»");
+	});
+	it("limits members by detail level", () => {
+		const c = (u as unknown as { classes: CodeClass[] }).classes[2];
+		expect(umlBox(c, 8, "names").sections).toEqual([]);
+		expect(umlBox(c, 8, "public").sections.map((s) => s.map((l) => l.text))).toEqual([["+ area(k: number): number"]]);
+		expect(umlBox(c, 8, "all").sections.length).toBe(2);
+	});
+	it("filters relation kinds, loose classes and tests", () => {
+		const g = umlGraph(u, "src", { kinds: new Set(["owns"]), hideLoose: true });
+		expect(g.edges.map((e) => e.kind)).toEqual(["owns"]);
+		expect(g.nodes.map((n) => n.id).sort()).toEqual(["src/circle.ts#Circle", "src/point.ts#Point"]);
+		expect(isTestClass({ name: "CircleTests", kind: "class", file: "src/x.ts" })).toBe(true);
+		expect(isTestClass({ name: "A", kind: "class", file: "src/Tests/a.cs" })).toBe(true);
+		expect(isTestClass({ name: "A", kind: "class", file: "src/a.test.ts" })).toBe(true);
+		expect(isTestClass({ name: "Contest", kind: "class", file: "src/contest.ts" })).toBe(false);
+	});
+	it("focuses on a class and its neighbours", () => {
+		const g = umlGraph(u, "src", { focus: { id: "src/point.ts#Point", depth: 1 } });
+		expect(g.nodes.map((n) => n.id).sort()).toEqual(["src/circle.ts#Circle", "src/point.ts#Point"]);
+		const g2 = umlGraph(u, "src", { focus: { id: "src/point.ts#Point", depth: 2 } });
+		expect(g2.nodes.length).toBe(4);
+	});
+	it("puts classes in folder lanes", () => {
+		const node = (file: string, isStub = false) => ({ id: file, isStub, cls: { name: "X", kind: "class", file } });
+		expect(laneOf(node("src/a.ts"), "src")).toBe("./");
+		expect(laneOf(node("src/ui/a.ts"), "src")).toBe("ui/");
+		expect(laneOf(node("lib/a.ts", true), "src")).toBe("Outside this folder");
 	});
 });
 

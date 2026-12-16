@@ -4,8 +4,9 @@ import { renderFileDetail } from "./fileDetail";
 import { isBackEdge, layers, levelGraph, type MapEdge, type MapNode, pairMembers } from "./graph";
 import { type CoChangeEdge, coChangeEdges, fileCycles, HEAT_LABEL, type HeatMetric, heat } from "./health";
 import { impactOf } from "./impact";
-import { umlGraph } from "./uml";
-import { drawUml } from "./umlDraw";
+import { detailOf, type Settings, type UmlDetail } from "./config";
+import { type UmlKind, umlGraph } from "./uml";
+import { drawUml, legendLine } from "./umlDraw";
 import type CodeNotes from "./main";
 
 export const MAP_TYPE = "code-notes-map";
@@ -18,6 +19,22 @@ const PER_LINE = 8;
 const SEARCH_MAX = 30;
 const LABEL_H = 22;
 const SVG = "http://www.w3.org/2000/svg";
+const ZOOM_MIN = 0.2;
+const ZOOM_MAX = 2;
+const DETAIL_LABEL: Record<UmlDetail, string> = { names: "Names only", public: "Public members", all: "All members" };
+/** Legend rows: line kind (drawn with the diagram's own markers) and meaning. */
+const LEGEND: ReadonlyArray<[UmlKind, string]> = [
+	["extends", "extends"],
+	["implements", "implements"],
+	["owns", "owns (diamond on the owner)"],
+	["uses", "uses (picked class only, unless Uses is on)"],
+];
+const LINE_KINDS: ReadonlyArray<[UmlKind, keyof Settings, string]> = [
+	["extends", "umlShowExtends", "Extends"],
+	["implements", "umlShowImplements", "Implements"],
+	["owns", "umlShowOwns", "Owns"],
+	["uses", "umlShowUses", "Uses"],
+];
 
 interface Placed {
 	node: MapNode;
@@ -34,6 +51,9 @@ export class MapView extends ItemView {
 	private mode: "files" | "classes" = "files";
 	private metric: HeatMetric = "none";
 	private showCoChange = false;
+	private zoom = 1;
+	private zoomLabel: HTMLElement | null = null;
+	private umlStage: { stage: HTMLElement; canvas: HTMLElement; width: number; height: number } | null = null;
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -133,6 +153,7 @@ export class MapView extends ItemView {
 			crumb(p, parts.slice(0, i + 1).join("/"));
 		});
 
+		if (this.mode === "classes") this.umlBar(root);
 		const main = root.createDiv({ cls: "code-notes-map-main" });
 		const canvas = main.createDiv({ cls: "code-notes-map-canvas" });
 		const side = main.createDiv({ cls: "code-notes-map-side" });
@@ -157,23 +178,144 @@ export class MapView extends ItemView {
 				c.addEventListener("click", () => this.go(n.id));
 			}
 		}
-		const graph = umlGraph(map, this.folder);
+		const s = this.plugin.settings;
+		const kinds = new Set(LINE_KINDS.filter(([k, key]) => k === "uses" || s[key] === true).map(([k]) => k));
+		const focus = s.umlFocusDepth > 0 && this.selected ? { id: this.selected, depth: s.umlFocusDepth } : undefined;
+		const graph = umlGraph(map, this.folder, { cap: s.umlCap, hideTests: s.umlHideTests, hideLoose: s.umlHideLoose, kinds, focus });
+		this.umlStage = null;
 		if (!graph.nodes.length) {
 			canvas.createDiv({
 				cls: "code-notes-empty",
-				text: "No classes here. The codemap lists classes when contexture's tree-sitter deps are installed (npm install in the update-codemap skill folder).",
+				text: umlGraph(map, this.folder).nodes.length
+					? "No classes match the current filters."
+					: "No classes here. The codemap lists classes when contexture's tree-sitter deps are installed (npm install in the update-codemap skill folder).",
 			});
 			return;
 		}
-		drawUml(canvas, graph, {
+		if (focus && graph.nodes.some((n) => n.id === focus.id)) {
+			canvas.createDiv({ cls: "code-notes-empty code-notes-uml-focus", text: "Showing the picked class and its neighbours. Click it again to show all." });
+		}
+		const drawn = drawUml(canvas, graph, {
 			selected: this.selected,
 			onSelect: (id) => {
 				this.selected = id === this.selected ? null : id;
 				this.render();
 			},
 			onOpen: (node) => this.plugin.open({ repo: this.repo, path: node.cls.file, anchor: node.cls.name }),
+		}, {
+			folder: this.folder,
+			detail: s.umlDetail,
+			rows: s.umlRows,
+			collapsed: s.umlCollapsed,
+			groupByFolder: s.umlGroupByFolder,
+			showUses: s.umlShowUses,
 		});
+		drawn.stage.addClass("is-zoomable");
+		this.umlStage = { ...drawn, canvas };
+		this.setZoom(this.zoom);
+		this.panAndZoom(canvas);
 		if (graph.hidden) canvas.createDiv({ cls: "code-notes-empty", text: `${graph.hidden} more classes not shown. Narrow to a folder to see them.` });
+	}
+
+	/** Class diagram options. Changes are saved as the new defaults. */
+	private umlBar(root: HTMLElement): void {
+		const s = this.plugin.settings;
+		const bar = root.createDiv({ cls: "code-notes-bar code-notes-uml-bar" });
+		const set = <K extends keyof Settings>(key: K, value: Settings[K]) => {
+			s[key] = value;
+			void this.plugin.saveSettings();
+			this.render();
+		};
+		const dropdown = (options: Record<string, string>, value: string, onChange: (v: string) => void, tip: string) => {
+			const sel = bar.createEl("select", { cls: "dropdown" });
+			for (const [v, text] of Object.entries(options)) sel.createEl("option", { text, value: v });
+			sel.value = value;
+			sel.setAttribute("title", tip);
+			sel.addEventListener("change", () => onChange(sel.value));
+		};
+		const check = (text: string, value: boolean, onChange: (v: boolean) => void, tip: string, parent = bar) => {
+			const label = parent.createEl("label", { cls: "code-notes-toggle" });
+			const box = label.createEl("input", { type: "checkbox" });
+			box.checked = value;
+			label.appendText(text);
+			label.setAttribute("title", tip);
+			box.addEventListener("change", () => onChange(box.checked));
+		};
+		const sep = () => bar.createDiv({ cls: "code-notes-sep" });
+		dropdown(DETAIL_LABEL, s.umlDetail, (v) => set("umlDetail", detailOf(v)), "Members shown in each box");
+		dropdown({ "0": "Focus: off", "1": "Focus: 1 step", "2": "Focus: 2 steps" }, String(s.umlFocusDepth), (v) => set("umlFocusDepth", Number(v)), "Picking a class shows only it and classes this many lines away");
+		sep();
+		check("Collapse", s.umlCollapsed, (v) => set("umlCollapsed", v), "Boxes show only the name; the picked box opens");
+		check("Hide tests", s.umlHideTests, (v) => set("umlHideTests", v), "Hide classes in test folders or files, or named *Test(s)");
+		check("Hide loose", s.umlHideLoose, (v) => set("umlHideLoose", v), "Hide classes with no lines");
+		check("Group by folder", s.umlGroupByFolder, (v) => set("umlGroupByFolder", v), "Draw each subfolder in its own band");
+		sep();
+		const lines = bar.createDiv({ cls: "code-notes-uml-lines" });
+		lines.createSpan({ cls: "code-notes-empty", text: "Lines:" });
+		for (const [kind, key, text] of LINE_KINDS) {
+			const tip = kind === "uses" ? "All uses lines. Off: only the picked class's." : `Show ${kind} lines`;
+			check(text, s[key] === true, (v) => set(key, v), tip, lines);
+		}
+		const zoom = bar.createDiv({ cls: "code-notes-zoom" });
+		const button = (text: string, tip: string, onClick: () => void) => {
+			const b = zoom.createEl("button", { text });
+			b.setAttribute("title", tip);
+			b.addEventListener("click", onClick);
+		};
+		button("−", "Zoom out (Ctrl+wheel)", () => this.setZoom(this.zoom / 1.2));
+		this.zoomLabel = zoom.createSpan({ cls: "code-notes-zoom-label", text: `${Math.round(this.zoom * 100)}%` });
+		button("+", "Zoom in (Ctrl+wheel)", () => this.setZoom(this.zoom * 1.2));
+		button("Fit", "Fit the diagram in view", () => this.fit());
+	}
+
+	private setZoom(z: number): void {
+		this.zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+		this.umlStage?.stage.setCssProps({ "--code-notes-zoom": String(this.zoom) });
+		this.zoomLabel?.setText(`${Math.round(this.zoom * 100)}%`);
+	}
+
+	private fit(): void {
+		const u = this.umlStage;
+		if (!u || !u.width || !u.height) return;
+		const w = u.canvas.clientWidth - 16;
+		// Space below what sits above the stage (subfolder chips, notes).
+		const above = u.stage.getBoundingClientRect().top - u.canvas.getBoundingClientRect().top + u.canvas.scrollTop;
+		const h = u.canvas.clientHeight - 16 - above;
+		this.setZoom(Math.min(1, w / u.width, h / u.height));
+	}
+
+	/** Ctrl+wheel zooms; dragging empty space scrolls. */
+	private panAndZoom(canvas: HTMLElement): void {
+		canvas.addEventListener(
+			"wheel",
+			(e) => {
+				if (!e.ctrlKey && !e.metaKey) return;
+				e.preventDefault();
+				this.setZoom(this.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
+			},
+			{ passive: false },
+		);
+		canvas.addEventListener("pointerdown", (e) => {
+			// Only empty space pans: the canvas, the stage or the lines layer.
+			const stage = this.umlStage?.stage;
+			const empty = [canvas, stage, stage?.firstElementChild].some((el) => el && el === e.target);
+			if (e.button !== 0 || !empty) return;
+			// Leave scrollbar drags alone.
+			if (e.offsetX > canvas.clientWidth || e.offsetY > canvas.clientHeight) return;
+			const start = { x: e.clientX, y: e.clientY, left: canvas.scrollLeft, top: canvas.scrollTop };
+			canvas.setPointerCapture(e.pointerId);
+			canvas.addClass("is-panning");
+			const move = (m: PointerEvent) => {
+				canvas.scrollLeft = start.left - (m.clientX - start.x);
+				canvas.scrollTop = start.top - (m.clientY - start.y);
+			};
+			const up = () => {
+				canvas.removeEventListener("pointermove", move);
+				canvas.removeClass("is-panning");
+			};
+			canvas.addEventListener("pointermove", move);
+			canvas.addEventListener("lostpointercapture", up, { once: true });
+		});
 	}
 
 	private drawClassSide(side: HTMLElement): void {
@@ -181,10 +323,14 @@ export class MapView extends ItemView {
 		const sel = this.selected;
 		const hash = sel?.lastIndexOf("#") ?? -1;
 		if (!map || !sel || hash < 0) {
-			side.createDiv({
-				cls: "code-notes-empty",
-				text: "Click a class for details, double-click to open it in your editor. Hollow triangle: extends (solid) or implements (dashed). Diamond: owns. Arrow: uses (shown for the picked class). Dashed boxes are outside this folder.",
-			});
+			side.createDiv({ cls: "code-notes-empty", text: "Click a class for details, double-click to open it in your editor." });
+			const legend = side.createDiv({ cls: "code-notes-legend" });
+			for (const [kind, text] of LEGEND) {
+				const row = legend.createDiv({ cls: "code-notes-card-row" });
+				row.appendChild(legendLine(kind));
+				row.createSpan({ text });
+			}
+			legend.createDiv({ cls: "code-notes-card-row", text: "Dashed boxes are outside this folder." });
 			return;
 		}
 		const file = sel.slice(0, hash);

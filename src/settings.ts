@@ -1,5 +1,5 @@
-import { type App, PluginSettingTab, requireApiVersion, Setting, type SettingDefinitionItem } from "obsidian";
-import { DEFAULTS } from "./config";
+import { type App, PluginSettingTab, requireApiVersion, Setting, type SettingDefinition, type SettingDefinitionItem } from "obsidian";
+import { DEFAULTS, detailOf, type Settings, type UmlDetail } from "./config";
 import type CodeNotes from "./main";
 import { RepoModal } from "./repoModal";
 import type { RepoConfig } from "./store";
@@ -30,6 +30,20 @@ const NODE_PATH = {
 	name: "Node command",
 	desc: "Runs the codemap script. Use a full path if Obsidian can't find node.",
 };
+
+const UML_DETAIL_OPTIONS: Record<UmlDetail, string> = { names: "Names only", public: "Public members", all: "All members" };
+const UML_DETAIL = { name: "Members in boxes", desc: "What each class box lists.", options: UML_DETAIL_OPTIONS };
+const UML_ROWS = { name: "Rows per section", desc: "Fields or methods shown before \"… n more\"." };
+const UML_CAP = { name: "Most classes drawn", desc: "Narrow to a folder to see the rest." };
+const UML_FOCUS_OPTIONS: Record<string, string> = { "0": "Off", "1": "1 step", "2": "2 steps" };
+const UML_FOCUS = { name: "Focus on picked class", desc: "Picking a class shows only it and classes this many lines away.", options: UML_FOCUS_OPTIONS };
+/** Class diagram toggles. The view's toolbar changes the same values. */
+const UML_TOGGLES: ReadonlyArray<{ key: "umlCollapsed" | "umlHideTests" | "umlHideLoose" | "umlGroupByFolder"; name: string; desc: string }> = [
+	{ key: "umlCollapsed", name: "Collapse boxes", desc: "Boxes show only the name; the picked box opens." },
+	{ key: "umlHideTests", name: "Hide test classes", desc: "Classes in test folders or files, or named *Test(s)." },
+	{ key: "umlHideLoose", name: "Hide loose classes", desc: "Classes with no lines to others." },
+	{ key: "umlGroupByFolder", name: "Group by folder", desc: "Draw each subfolder in its own band." },
+];
 
 export class SettingsTab extends PluginSettingTab {
 	constructor(
@@ -70,6 +84,17 @@ export class SettingsTab extends PluginSettingTab {
 					{ ...NODE_PATH, control: { type: "text", key: "nodePath", placeholder: DEFAULTS.nodePath } },
 				],
 			},
+			{
+				type: "group",
+				heading: "Class diagram",
+				items: [
+					{ name: UML_DETAIL.name, desc: UML_DETAIL.desc, control: { type: "dropdown", key: "umlDetail", options: UML_DETAIL.options } },
+					{ ...UML_ROWS, control: { type: "slider", key: "umlRows", min: 2, max: 20, step: 1 } },
+					{ ...UML_CAP, control: { type: "slider", key: "umlCap", min: 10, max: 100, step: 5 } },
+					{ name: UML_FOCUS.name, desc: UML_FOCUS.desc, control: { type: "dropdown", key: "umlFocusDepth", options: UML_FOCUS.options } },
+					...UML_TOGGLES.map((t): SettingDefinition => ({ name: t.name, desc: t.desc, control: { type: "toggle", key: t.key } })),
+				],
+			},
 		];
 	}
 
@@ -80,6 +105,12 @@ export class SettingsTab extends PluginSettingTab {
 		if (key === "autoModuleNotes") return s.autoModuleNotes;
 		if (key === "codemapScript") return s.codemapScript;
 		if (key === "nodePath") return s.nodePath;
+		if (key === "umlDetail") return s.umlDetail;
+		if (key === "umlRows") return s.umlRows;
+		if (key === "umlCap") return s.umlCap;
+		if (key === "umlFocusDepth") return String(s.umlFocusDepth);
+		const toggle = UML_TOGGLES.find((t) => t.key === key);
+		if (toggle) return s[toggle.key];
 		return undefined;
 	}
 
@@ -90,7 +121,18 @@ export class SettingsTab extends PluginSettingTab {
 		else if (key === "autoModuleNotes") s.autoModuleNotes = value === true;
 		else if (key === "codemapScript") s.codemapScript = String(value).trim();
 		else if (key === "nodePath") s.nodePath = String(value).trim() || DEFAULTS.nodePath;
+		else if (key === "umlDetail") s.umlDetail = detailOf(value);
+		else if (key === "umlRows") s.umlRows = Number(value) || DEFAULTS.umlRows;
+		else if (key === "umlCap") s.umlCap = Number(value) || DEFAULTS.umlCap;
+		else if (key === "umlFocusDepth") s.umlFocusDepth = Number(value) || 0;
+		else this.setUmlToggle(s, key, value === true);
 		await this.plugin.saveSettings();
+		this.plugin.renderMaps();
+	}
+
+	private setUmlToggle(s: Settings, key: string, value: boolean): void {
+		const toggle = UML_TOGGLES.find((t) => t.key === key);
+		if (toggle) s[toggle.key] = value;
 	}
 
 	/** Fallback for Obsidian before 1.13. */
@@ -180,6 +222,77 @@ export class SettingsTab extends PluginSettingTab {
 						save();
 					}),
 			);
+
+		this.renderLegacyUml(containerEl, save);
+	}
+
+	/** Class diagram settings for Obsidian before 1.13. */
+	private renderLegacyUml(containerEl: HTMLElement, save: () => void): void {
+		const s = this.plugin.settings;
+		const saveAndRedraw = () => {
+			save();
+			this.plugin.renderMaps();
+		};
+		new Setting(containerEl).setName("Class diagram").setHeading();
+		new Setting(containerEl)
+			.setName(UML_DETAIL.name)
+			.setDesc(UML_DETAIL.desc)
+			.addDropdown((d) =>
+				d
+					.addOptions(UML_DETAIL.options)
+					.setValue(s.umlDetail)
+					.onChange((v) => {
+						s.umlDetail = detailOf(v);
+						saveAndRedraw();
+					}),
+			);
+		new Setting(containerEl)
+			.setName(UML_ROWS.name)
+			.setDesc(UML_ROWS.desc)
+			.addSlider((sl) =>
+				sl
+					.setLimits(2, 20, 1)
+					.setValue(s.umlRows)
+					.onChange((v) => {
+						s.umlRows = v;
+						saveAndRedraw();
+					}),
+			);
+		new Setting(containerEl)
+			.setName(UML_CAP.name)
+			.setDesc(UML_CAP.desc)
+			.addSlider((sl) =>
+				sl
+					.setLimits(10, 100, 5)
+					.setValue(s.umlCap)
+					.onChange((v) => {
+						s.umlCap = v;
+						saveAndRedraw();
+					}),
+			);
+		new Setting(containerEl)
+			.setName(UML_FOCUS.name)
+			.setDesc(UML_FOCUS.desc)
+			.addDropdown((d) =>
+				d
+					.addOptions(UML_FOCUS.options)
+					.setValue(String(s.umlFocusDepth))
+					.onChange((v) => {
+						s.umlFocusDepth = Number(v);
+						saveAndRedraw();
+					}),
+			);
+		for (const t of UML_TOGGLES) {
+			new Setting(containerEl)
+				.setName(t.name)
+				.setDesc(t.desc)
+				.addToggle((tg) =>
+					tg.setValue(s[t.key]).onChange((v) => {
+						s[t.key] = v;
+						saveAndRedraw();
+					}),
+				);
+		}
 	}
 
 	/** One repo row: folder, codemap status, reload, edit and (old Obsidian only) remove. */

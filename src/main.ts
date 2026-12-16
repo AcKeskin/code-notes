@@ -214,7 +214,8 @@ export default class CodeNotes extends Plugin {
 		}
 	}
 
-	private renderMaps(): void {
+	/** Redraws open code maps. */
+	renderMaps(): void {
 		this.app.workspace.getLeavesOfType(MAP_TYPE).forEach((l) => (l.view as MapView).render());
 	}
 
