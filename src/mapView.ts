@@ -6,7 +6,7 @@ import { type CoChangeEdge, coChangeEdges, fileCycles, HEAT_LABEL, type HeatMetr
 import { impactOf } from "./impact";
 import type { Settings, UmlDetail } from "./config";
 import { type UmlKind, umlGraph } from "./uml";
-import { drawUml } from "./umlDraw";
+import { drawUml, legendLine } from "./umlDraw";
 import type CodeNotes from "./main";
 
 export const MAP_TYPE = "code-notes-map";
@@ -22,6 +22,13 @@ const SVG = "http://www.w3.org/2000/svg";
 const ZOOM_MIN = 0.2;
 const ZOOM_MAX = 2;
 const DETAIL_LABEL: Record<UmlDetail, string> = { names: "Names only", public: "Public members", all: "All members" };
+/** Legend rows: line kind (drawn with the diagram's own markers) and meaning. */
+const LEGEND: ReadonlyArray<[UmlKind, string]> = [
+	["extends", "extends"],
+	["implements", "implements"],
+	["owns", "owns (diamond on the owner)"],
+	["uses", "uses (picked class only, unless Uses is on)"],
+];
 const LINE_KINDS: ReadonlyArray<[UmlKind, keyof Settings, string]> = [
 	["extends", "umlShowExtends", "Extends"],
 	["implements", "umlShowImplements", "Implements"],
@@ -234,12 +241,15 @@ export class MapView extends ItemView {
 			label.setAttribute("title", tip);
 			box.addEventListener("change", () => onChange(box.checked));
 		};
+		const sep = () => bar.createDiv({ cls: "code-notes-sep" });
 		dropdown(DETAIL_LABEL, s.umlDetail, (v) => set("umlDetail", v as UmlDetail), "Members shown in each box");
 		dropdown({ "0": "Focus: off", "1": "Focus: 1 step", "2": "Focus: 2 steps" }, String(s.umlFocusDepth), (v) => set("umlFocusDepth", Number(v)), "Picking a class shows only it and classes this many lines away");
+		sep();
 		check("Collapse", s.umlCollapsed, (v) => set("umlCollapsed", v), "Boxes show only the name; the picked box opens");
 		check("Hide tests", s.umlHideTests, (v) => set("umlHideTests", v), "Hide classes in test folders or files, or named *Test(s)");
 		check("Hide loose", s.umlHideLoose, (v) => set("umlHideLoose", v), "Hide classes with no lines");
 		check("Group by folder", s.umlGroupByFolder, (v) => set("umlGroupByFolder", v), "Draw each subfolder in its own band");
+		sep();
 		const lines = bar.createDiv({ cls: "code-notes-uml-lines" });
 		lines.createSpan({ cls: "code-notes-empty", text: "Lines:" });
 		for (const [kind, key, text] of LINE_KINDS) {
@@ -311,10 +321,14 @@ export class MapView extends ItemView {
 		const sel = this.selected;
 		const hash = sel?.lastIndexOf("#") ?? -1;
 		if (!map || !sel || hash < 0) {
-			side.createDiv({
-				cls: "code-notes-empty",
-				text: "Click a class for details, double-click to open it in your editor. Hollow triangle: extends (solid) or implements (dashed). Diamond: owns. Arrow: uses (picked class only, unless Uses is on). Dashed boxes are outside this folder.",
-			});
+			side.createDiv({ cls: "code-notes-empty", text: "Click a class for details, double-click to open it in your editor." });
+			const legend = side.createDiv({ cls: "code-notes-legend" });
+			for (const [kind, text] of LEGEND) {
+				const row = legend.createDiv({ cls: "code-notes-card-row" });
+				row.appendChild(legendLine(kind));
+				row.createSpan({ text });
+			}
+			legend.createDiv({ cls: "code-notes-card-row", text: "Dashed boxes are outside this folder." });
 			return;
 		}
 		const file = sel.slice(0, hash);

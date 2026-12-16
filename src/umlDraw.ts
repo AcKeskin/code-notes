@@ -85,7 +85,7 @@ function lanesOf(nodes: UmlNode[], look: UmlLook): Array<{ label?: string; nodes
 export function drawUml(canvas: HTMLElement, graph: UmlGraph, h: UmlHandlers, look: UmlLook): { stage: HTMLElement; width: number; height: number } {
 	const perLine = Math.max(2, Math.floor((canvas.clientWidth - 16 + GAP_X) / (W + GAP_X)) || 5);
 	const placed = new Map<string, Placed>();
-	const labels: Array<{ text: string; y: number }> = [];
+	const bands: Array<{ text: string; y: number; h: number }> = [];
 	let y = 0;
 	let width = 0;
 	for (const lane of lanesOf(graph.nodes, look)) {
@@ -98,10 +98,8 @@ export function drawUml(canvas: HTMLElement, graph: UmlGraph, h: UmlHandlers, lo
 		);
 		const loose = lane.nodes.filter((n) => !linked.has(n.id)).map((n) => n.id);
 		if (loose.length) rows.push(loose);
-		if (lane.label) {
-			labels.push({ text: lane.label, y });
-			y += LABEL_H;
-		}
+		const top = y;
+		if (lane.label) y += LABEL_H;
 		const byId = new Map(lane.nodes.map((n) => [n.id, n]));
 		for (const row of rows) {
 			for (let i = 0; i < row.length; i += perLine) {
@@ -118,10 +116,16 @@ export function drawUml(canvas: HTMLElement, graph: UmlGraph, h: UmlHandlers, lo
 				y += tallest + GAP_Y;
 			}
 		}
+		if (lane.label) bands.push({ text: lane.label, y: top, h: y - top - GAP_Y / 2 });
 	}
 	const height = Math.max(0, y - GAP_Y);
 	const stage = canvas.createDiv({ cls: "code-notes-map-stage" });
 	stage.setCssProps({ "--code-notes-w": `${width}px`, "--code-notes-h": `${height}px` });
+	for (const b of bands) {
+		const band = stage.createDiv({ cls: "code-notes-uml-band" });
+		band.setCssProps({ "--code-notes-y": `${b.y}px`, "--code-notes-bh": `${b.h}px` });
+		band.createDiv({ cls: "code-notes-uml-lane", text: b.text });
+	}
 
 	const svg = document.createElementNS(SVG, "svg");
 	svg.setAttribute("width", String(width));
@@ -129,17 +133,34 @@ export function drawUml(canvas: HTMLElement, graph: UmlGraph, h: UmlHandlers, lo
 	svg.classList.add("code-notes-map-lines", "is-uml");
 	svg.appendChild(markers());
 	stage.appendChild(svg);
+	const rowTops = [...new Set([...placed.values()].map((p) => p.y))].sort((x, y) => x - y);
 	for (const e of graph.edges) {
 		// "uses" lines clutter the diagram: by default show them for the picked class only.
 		if (e.kind === "uses" && !look.showUses && e.from !== h.selected && e.to !== h.selected) continue;
-		drawEdge(svg, e, placed, h.selected);
-	}
-	for (const l of labels) {
-		const label = stage.createDiv({ cls: "code-notes-map-label code-notes-uml-lane", text: l.text });
-		label.setCssProps({ "--code-notes-y": `${l.y}px` });
+		drawEdge(svg, e, placed, rowTops, h.selected);
 	}
 	for (const p of placed.values()) drawBox(stage, p, h, look);
 	return { stage, width, height };
+}
+
+/** A short sample line of one relation kind, for the legend. Uses the markers of the diagram drawn next to it. */
+export function legendLine(kind: UmlEdge["kind"]): SVGSVGElement {
+	const svg = document.createElementNS(SVG, "svg");
+	svg.setAttribute("width", "40");
+	svg.setAttribute("height", "14");
+	svg.classList.add("code-notes-map-lines", "is-uml", "code-notes-legend-line");
+	const path = document.createElementNS(SVG, "path");
+	path.setAttribute("d", kind === "owns" ? "M4,7 H38" : "M2,7 H36");
+	path.classList.add("code-notes-map-line", `is-${kind}`);
+	setMarker(path, kind);
+	svg.appendChild(path);
+	return svg;
+}
+
+function setMarker(path: SVGPathElement, kind: UmlEdge["kind"]): void {
+	if (kind === "extends" || kind === "implements") path.setAttribute("marker-end", "url(#cn-triangle)");
+	else if (kind === "owns") path.setAttribute("marker-start", "url(#cn-diamond)");
+	else path.setAttribute("marker-end", "url(#cn-arrow)");
 }
 
 function markers(): SVGDefsElement {
@@ -173,7 +194,23 @@ function anchor(p: Placed, other: Placed): { x: number; y: number; dir: "up" | "
 	return other.x > p.x ? { x: p.x + W, y: p.y + Math.min(p.h, 24), dir: "right" } : { x: p.x, y: p.y + Math.min(p.h, 24), dir: "left" };
 }
 
-function drawEdge(svg: SVGSVGElement, e: UmlEdge, placed: Map<string, Placed>, selected: string | null): void {
+/**
+ * Path between boxes in different rows, on straight segments through the empty gaps:
+ * next rows share one gap, so lines to one parent share a trunk; farther rows go round
+ * through the column gap right of the target, so the line crosses no box in between.
+ */
+function elbow(a: Placed, b: Placed, s: { x: number; y: number }, t: { x: number; y: number }, rowTops: number[]): string {
+	const [upper, lower] = a.y < b.y ? [a, b] : [b, a];
+	const gapAbove = (top: number) => top - GAP_Y / 2;
+	const nextTop = rowTops.find((y) => y > upper.y) ?? lower.y;
+	if (nextTop >= lower.y) return `M${s.x},${s.y} V${gapAbove(lower.y)} H${t.x} V${t.y}`;
+	const exitY = a === upper ? gapAbove(nextTop) : gapAbove(a.y);
+	const enterY = b === upper ? gapAbove(nextTop) : gapAbove(b.y);
+	const channel = b.x + W + GAP_X / 2;
+	return `M${s.x},${s.y} V${exitY} H${channel} V${enterY} H${t.x} V${t.y}`;
+}
+
+function drawEdge(svg: SVGSVGElement, e: UmlEdge, placed: Map<string, Placed>, rowTops: number[], selected: string | null): void {
 	const a = placed.get(e.from);
 	const b = placed.get(e.to);
 	if (!a || !b) return;
@@ -183,11 +220,10 @@ function drawEdge(svg: SVGSVGElement, e: UmlEdge, placed: Map<string, Placed>, s
 		pt.dir === "up" ? `${pt.x},${pt.y - d}` : pt.dir === "down" ? `${pt.x},${pt.y + d}` : pt.dir === "left" ? `${pt.x - d},${pt.y}` : `${pt.x + d},${pt.y}`;
 	const d = Math.max(30, Math.hypot(t.x - s.x, t.y - s.y) / 3);
 	const path = document.createElementNS(SVG, "path");
-	path.setAttribute("d", `M${s.x},${s.y} C${pull(s, d)} ${pull(t, d)} ${t.x},${t.y}`);
+	const vertical = (s.dir === "up" || s.dir === "down") && (t.dir === "up" || t.dir === "down");
+	path.setAttribute("d", vertical ? elbow(a, b, s, t, rowTops) : `M${s.x},${s.y} C${pull(s, d)} ${pull(t, d)} ${t.x},${t.y}`);
 	path.classList.add("code-notes-map-line", `is-${e.kind}`);
-	if (e.kind === "extends" || e.kind === "implements") path.setAttribute("marker-end", "url(#cn-triangle)");
-	else if (e.kind === "owns") path.setAttribute("marker-start", "url(#cn-diamond)");
-	else path.setAttribute("marker-end", "url(#cn-arrow)");
+	setMarker(path, e.kind);
 	if (selected && (e.from === selected || e.to === selected)) path.classList.add("is-active");
 	else if (selected) path.classList.add("is-dim");
 	const title = document.createElementNS(SVG, "title");
