@@ -1,3 +1,4 @@
+import type { UmlDetail } from "./config";
 import { layers, type MapEdge } from "./graph";
 import { type UmlEdge, type UmlGraph, type UmlNode, umlBox } from "./uml";
 
@@ -9,6 +10,7 @@ const HEAD = 30;
 const STEREO = 14;
 const PAD = 6;
 const STUB_H = 34;
+const LABEL_H = 22;
 const SVG = "http://www.w3.org/2000/svg";
 
 interface Placed {
@@ -18,9 +20,27 @@ interface Placed {
 	h: number;
 }
 
-function boxHeight(n: UmlNode): number {
+export interface UmlLook {
+	/** Folder the diagram is for; lanes are its subfolders. */
+	folder: string;
+	detail: UmlDetail;
+	rows: number;
+	/** Name-only boxes; the picked one opens. */
+	collapsed: boolean;
+	groupByFolder: boolean;
+	/** All "uses" lines, not only the picked class's. */
+	showUses: boolean;
+}
+
+/** The box text for a node: name only when collapsed and not picked. */
+function boxOf(n: UmlNode, look: UmlLook, selected: string | null) {
+	const detail = look.collapsed && n.id !== selected ? "names" : look.detail;
+	return umlBox(n.cls, look.rows, detail);
+}
+
+function boxHeight(n: UmlNode, look: UmlLook, selected: string | null): number {
 	if (n.isStub) return STUB_H;
-	const b = umlBox(n.cls);
+	const b = boxOf(n, look, selected);
 	return 2 + HEAD + (b.stereotype ? STEREO : 0) + b.sections.reduce((sum, s) => sum + 1 + PAD * 2 + s.length * LINE, 0);
 }
 
@@ -37,33 +57,66 @@ export interface UmlHandlers {
 	onOpen: (node: UmlNode) => void;
 }
 
-/** Draws a UML class diagram into the canvas. */
-export function drawUml(canvas: HTMLElement, graph: UmlGraph, h: UmlHandlers): void {
+const OUTSIDE = "Outside this folder";
+
+/** Lane name for a class: its subfolder under the diagram folder, "./" for files right in it. */
+export function laneOf(n: UmlNode, folder: string): string {
+	if (n.isStub) return OUTSIDE;
+	const rel = folder ? n.cls.file.slice(folder.length + 1) : n.cls.file;
+	const slash = rel.indexOf("/");
+	return slash < 0 ? "./" : `${rel.slice(0, slash)}/`;
+}
+
+/** Nodes split into lanes (one lane unless grouping), in draw order. */
+function lanesOf(nodes: UmlNode[], look: UmlLook): Array<{ label?: string; nodes: UmlNode[] }> {
+	if (!look.groupByFolder) return [{ nodes }];
+	const byLane = new Map<string, UmlNode[]>();
+	for (const n of nodes) {
+		const lane = laneOf(n, look.folder);
+		byLane.set(lane, [...(byLane.get(lane) ?? []), n]);
+	}
+	const rank = (l: string) => (l === "./" ? 0 : l === OUTSIDE ? 2 : 1);
+	return [...byLane]
+		.sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+		.map(([label, list]) => ({ label, nodes: list }));
+}
+
+/** Draws a UML class diagram into the canvas. Returns the stage and its size. */
+export function drawUml(canvas: HTMLElement, graph: UmlGraph, h: UmlHandlers, look: UmlLook): { stage: HTMLElement; width: number; height: number } {
 	const perLine = Math.max(2, Math.floor((canvas.clientWidth - 16 + GAP_X) / (W + GAP_X)) || 5);
-	const linked = new Set(graph.edges.flatMap((e) => [e.from, e.to]));
-	const rows = layers(
-		graph.nodes.filter((n) => linked.has(n.id)),
-		layoutEdges(graph.edges),
-	);
-	const loose = graph.nodes.filter((n) => !linked.has(n.id)).map((n) => n.id);
-	if (loose.length) rows.push(loose);
-	const byId = new Map(graph.nodes.map((n) => [n.id, n]));
 	const placed = new Map<string, Placed>();
+	const labels: Array<{ text: string; y: number }> = [];
 	let y = 0;
 	let width = 0;
-	for (const row of rows) {
-		for (let i = 0; i < row.length; i += perLine) {
-			const line = row.slice(i, i + perLine);
-			let tallest = 0;
-			line.forEach((id, j) => {
-				const node = byId.get(id);
-				if (!node) return;
-				const bh = boxHeight(node);
-				tallest = Math.max(tallest, bh);
-				placed.set(id, { node, x: j * (W + GAP_X), y, h: bh });
-			});
-			width = Math.max(width, line.length * (W + GAP_X) - GAP_X);
-			y += tallest + GAP_Y;
+	for (const lane of lanesOf(graph.nodes, look)) {
+		const ids = new Set(lane.nodes.map((n) => n.id));
+		const edges = graph.edges.filter((e) => ids.has(e.from) && ids.has(e.to));
+		const linked = new Set(edges.flatMap((e) => [e.from, e.to]));
+		const rows = layers(
+			lane.nodes.filter((n) => linked.has(n.id)),
+			layoutEdges(edges),
+		);
+		const loose = lane.nodes.filter((n) => !linked.has(n.id)).map((n) => n.id);
+		if (loose.length) rows.push(loose);
+		if (lane.label) {
+			labels.push({ text: lane.label, y });
+			y += LABEL_H;
+		}
+		const byId = new Map(lane.nodes.map((n) => [n.id, n]));
+		for (const row of rows) {
+			for (let i = 0; i < row.length; i += perLine) {
+				const line = row.slice(i, i + perLine);
+				let tallest = 0;
+				line.forEach((id, j) => {
+					const node = byId.get(id);
+					if (!node) return;
+					const bh = boxHeight(node, look, h.selected);
+					tallest = Math.max(tallest, bh);
+					placed.set(id, { node, x: j * (W + GAP_X), y, h: bh });
+				});
+				width = Math.max(width, line.length * (W + GAP_X) - GAP_X);
+				y += tallest + GAP_Y;
+			}
 		}
 	}
 	const height = Math.max(0, y - GAP_Y);
@@ -77,12 +130,16 @@ export function drawUml(canvas: HTMLElement, graph: UmlGraph, h: UmlHandlers): v
 	svg.appendChild(markers());
 	stage.appendChild(svg);
 	for (const e of graph.edges) {
-		// "uses" lines clutter the diagram: show them for the picked class only.
-		if (e.kind === "uses" && e.from !== h.selected && e.to !== h.selected) continue;
+		// "uses" lines clutter the diagram: by default show them for the picked class only.
+		if (e.kind === "uses" && !look.showUses && e.from !== h.selected && e.to !== h.selected) continue;
 		drawEdge(svg, e, placed, h.selected);
 	}
-
-	for (const p of placed.values()) drawBox(stage, p, h);
+	for (const l of labels) {
+		const label = stage.createDiv({ cls: "code-notes-map-label code-notes-uml-lane", text: l.text });
+		label.setCssProps({ "--code-notes-y": `${l.y}px` });
+	}
+	for (const p of placed.values()) drawBox(stage, p, h, look);
+	return { stage, width, height };
 }
 
 function markers(): SVGDefsElement {
@@ -139,14 +196,14 @@ function drawEdge(svg: SVGSVGElement, e: UmlEdge, placed: Map<string, Placed>, s
 	svg.appendChild(path);
 }
 
-function drawBox(stage: HTMLElement, p: Placed, h: UmlHandlers): void {
+function drawBox(stage: HTMLElement, p: Placed, h: UmlHandlers, look: UmlLook): void {
 	const { node } = p;
 	const el = stage.createDiv({ cls: "code-notes-uml" });
 	el.toggleClass("is-stub", node.isStub);
 	el.toggleClass("is-selected", node.id === h.selected);
 	el.setCssProps({ "--code-notes-x": `${p.x}px`, "--code-notes-y": `${p.y}px`, "--code-notes-bh": `${p.h}px` });
 	el.setAttribute("title", `${node.cls.file}${node.isStub ? " (outside this folder)" : ""}`);
-	const box = umlBox(node.cls);
+	const box = boxOf(node, look, h.selected);
 	const head = el.createDiv({ cls: "code-notes-uml-head" });
 	if (box.stereotype && !node.isStub) head.createDiv({ cls: "code-notes-uml-stereo", text: box.stereotype });
 	head.createDiv({ cls: `code-notes-uml-title${box.isAbstract ? " is-abstract" : ""}`, text: box.title });

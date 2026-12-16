@@ -78,6 +78,17 @@ One folder at a time: folders and files as boxes, lines for imports, importers o
 
 The classes under a folder as a UML class diagram: stereotypes, fields and methods with visibility, extends, implements, owns and uses. Needs class data in the codemap (contexture's tree-sitter deps: `npm install` in its `skills/update-codemap` folder, then `/update-codemap`).
 
+The toolbar above the diagram trims it down. Changes are saved and also live in Settings > Class diagram.
+
+- **Members**: names only, public members (default) or all members.
+- **Focus**: picking a class shows only it and classes 1 or 2 lines away.
+- **Collapse**: boxes show only the name; the picked box opens.
+- **Hide tests** (on by default), **Hide loose** (classes with no lines), **Group by folder** (one band per subfolder).
+- **Lines**: show or hide extends, implements and owns. Uses lines show for the picked class, or all of them with Uses on.
+- **Zoom**: −, +, Fit, or Ctrl+wheel. Drag empty space to pan.
+
+Settings also set rows per box section and the most classes drawn.
+
 ### Compare codemaps
 
 The plugin keeps a copy of each codemap when it first loads (newest 10 per repo). **Compare codemap with a snapshot** writes a note with new and removed files and symbols, and files that grew or shrank.
