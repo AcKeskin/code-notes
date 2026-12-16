@@ -60,3 +60,8 @@ export const DEFAULTS: Settings = {
 export function editorLink(template: string, absPath: string, line: number | undefined): string {
 	return template.split("{path}").join(absPath.replace(/\\/g, "/")).split("{line}").join(String(line ?? 1));
 }
+
+/** A saved or picked detail level, or the default when it isn't one. */
+export function detailOf(value: unknown): UmlDetail {
+	return value === "names" || value === "public" || value === "all" ? value : DEFAULTS.umlDetail;
+}

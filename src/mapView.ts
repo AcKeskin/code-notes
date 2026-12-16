@@ -4,7 +4,7 @@ import { renderFileDetail } from "./fileDetail";
 import { isBackEdge, layers, levelGraph, type MapEdge, type MapNode, pairMembers } from "./graph";
 import { type CoChangeEdge, coChangeEdges, fileCycles, HEAT_LABEL, type HeatMetric, heat } from "./health";
 import { impactOf } from "./impact";
-import type { Settings, UmlDetail } from "./config";
+import { detailOf, type Settings, type UmlDetail } from "./config";
 import { type UmlKind, umlGraph } from "./uml";
 import { drawUml, legendLine } from "./umlDraw";
 import type CodeNotes from "./main";
@@ -242,7 +242,7 @@ export class MapView extends ItemView {
 			box.addEventListener("change", () => onChange(box.checked));
 		};
 		const sep = () => bar.createDiv({ cls: "code-notes-sep" });
-		dropdown(DETAIL_LABEL, s.umlDetail, (v) => set("umlDetail", v as UmlDetail), "Members shown in each box");
+		dropdown(DETAIL_LABEL, s.umlDetail, (v) => set("umlDetail", detailOf(v)), "Members shown in each box");
 		dropdown({ "0": "Focus: off", "1": "Focus: 1 step", "2": "Focus: 2 steps" }, String(s.umlFocusDepth), (v) => set("umlFocusDepth", Number(v)), "Picking a class shows only it and classes this many lines away");
 		sep();
 		check("Collapse", s.umlCollapsed, (v) => set("umlCollapsed", v), "Boxes show only the name; the picked box opens");
@@ -278,7 +278,9 @@ export class MapView extends ItemView {
 		const u = this.umlStage;
 		if (!u || !u.width || !u.height) return;
 		const w = u.canvas.clientWidth - 16;
-		const h = u.canvas.clientHeight - 16 - u.stage.offsetTop;
+		// Space below what sits above the stage (subfolder chips, notes).
+		const above = u.stage.getBoundingClientRect().top - u.canvas.getBoundingClientRect().top + u.canvas.scrollTop;
+		const h = u.canvas.clientHeight - 16 - above;
 		this.setZoom(Math.min(1, w / u.width, h / u.height));
 	}
 

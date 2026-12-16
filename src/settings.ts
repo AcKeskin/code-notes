@@ -1,5 +1,5 @@
-import { type App, PluginSettingTab, requireApiVersion, Setting, type SettingDefinitionItem } from "obsidian";
-import { DEFAULTS, type Settings, type UmlDetail } from "./config";
+import { type App, PluginSettingTab, requireApiVersion, Setting, type SettingDefinition, type SettingDefinitionItem } from "obsidian";
+import { DEFAULTS, detailOf, type Settings, type UmlDetail } from "./config";
 import type CodeNotes from "./main";
 import { RepoModal } from "./repoModal";
 import type { RepoConfig } from "./store";
@@ -31,18 +31,12 @@ const NODE_PATH = {
 	desc: "Runs the codemap script. Use a full path if Obsidian can't find node.",
 };
 
-const UML_DETAIL = {
-	name: "Members in boxes",
-	desc: "What each class box lists.",
-	options: { names: "Names only", public: "Public members", all: "All members" } as Record<UmlDetail, string>,
-};
+const UML_DETAIL_OPTIONS: Record<UmlDetail, string> = { names: "Names only", public: "Public members", all: "All members" };
+const UML_DETAIL = { name: "Members in boxes", desc: "What each class box lists.", options: UML_DETAIL_OPTIONS };
 const UML_ROWS = { name: "Rows per section", desc: "Fields or methods shown before \"… n more\"." };
 const UML_CAP = { name: "Most classes drawn", desc: "Narrow to a folder to see the rest." };
-const UML_FOCUS = {
-	name: "Focus on picked class",
-	desc: "Picking a class shows only it and classes this many lines away.",
-	options: { "0": "Off", "1": "1 step", "2": "2 steps" } as Record<string, string>,
-};
+const UML_FOCUS_OPTIONS: Record<string, string> = { "0": "Off", "1": "1 step", "2": "2 steps" };
+const UML_FOCUS = { name: "Focus on picked class", desc: "Picking a class shows only it and classes this many lines away.", options: UML_FOCUS_OPTIONS };
 /** Class diagram toggles. The view's toolbar changes the same values. */
 const UML_TOGGLES: ReadonlyArray<{ key: "umlCollapsed" | "umlHideTests" | "umlHideLoose" | "umlGroupByFolder"; name: string; desc: string }> = [
 	{ key: "umlCollapsed", name: "Collapse boxes", desc: "Boxes show only the name; the picked box opens." },
@@ -98,7 +92,7 @@ export class SettingsTab extends PluginSettingTab {
 					{ ...UML_ROWS, control: { type: "slider", key: "umlRows", min: 2, max: 20, step: 1 } },
 					{ ...UML_CAP, control: { type: "slider", key: "umlCap", min: 10, max: 100, step: 5 } },
 					{ name: UML_FOCUS.name, desc: UML_FOCUS.desc, control: { type: "dropdown", key: "umlFocusDepth", options: UML_FOCUS.options } },
-					...UML_TOGGLES.map((t) => ({ name: t.name, desc: t.desc, control: { type: "toggle" as const, key: t.key } })),
+					...UML_TOGGLES.map((t): SettingDefinition => ({ name: t.name, desc: t.desc, control: { type: "toggle", key: t.key } })),
 				],
 			},
 		];
@@ -367,8 +361,4 @@ export class SettingsTab extends PluginSettingTab {
 		if (requireApiVersion("1.13.0")) this.update();
 		else this.renderLegacy();
 	}
-}
-
-function detailOf(value: unknown): UmlDetail {
-	return value === "names" || value === "public" || value === "all" ? value : DEFAULTS.umlDetail;
 }
