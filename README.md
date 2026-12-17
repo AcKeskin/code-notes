@@ -14,7 +14,7 @@ Desktop only, since your repos live outside the vault.
 
 ## Install
 
-**From Obsidian:** Settings > Community plugins > Browse, search for "Code Notes". (Once it's listed.)
+**From Obsidian:** Settings > Community plugins > Browse, search for "Code Notes".
 
 **By hand:** download `main.js`, `styles.css` and `manifest.json` from the [latest release](https://github.com/AcKeskin/code-notes/releases/latest) into `<vault>/.obsidian/plugins/code-notes/`, then turn it on in Settings > Community plugins.
 
